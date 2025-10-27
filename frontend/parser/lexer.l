@@ -48,6 +48,8 @@ IDENTIFIER      {LETTER}({LETTER}|{DIGIT})*
 DECIMAL_FLOAT   {DIGIT}+\.{DIGIT}*([eE][-+]?{DIGIT}+)?|\.{DIGIT}+([eE][-+]?{DIGIT}+)?|{DIGIT}+[eE][-+]?{DIGIT}+
 HEX_FLOAT       0[xX]({HEXDIGIT}+\.?{HEXDIGIT}*|\.[HEXDIGIT]+)[pP][-+]?{DIGIT}+
 
+%x COMMENT
+
 %%
 
 %{
@@ -71,6 +73,35 @@ TODO(Lab1)：参考SysY2022的定义，实现更多的词法，如浮点数、�
 [\t]            {
                     loc.columns(handleTab());
                 }
+
+"//".*          { 
+                    // 单行注释，直接忽略
+                }
+
+"/*"            {
+                    BEGIN(COMMENT);
+                }
+
+<COMMENT>{
+    "*/"        {
+                    BEGIN(INITIAL);
+                }
+    
+    \n          {
+                    loc.lines(1);
+                    loc.step();
+                }
+    
+    .           {
+                    loc.step();
+                }
+    
+    <<EOF>>     {
+                    _parser.reportError(loc, "Unterminated comment at end of file");
+                    BEGIN(INITIAL);
+                    return YaccParser::make_END(loc);
+                }
+}
 
 "int"           { RETT(INT, loc) }
 "float"         { RETT(FLOAT, loc) }
@@ -108,51 +139,6 @@ TODO(Lab1)：参考SysY2022的定义，实现更多的词法，如浮点数、�
 "]"             { RETT(RBRACKET, loc) }
 "{"             { RETT(LBRACE, loc) }
 "}"             { RETT(RBRACE, loc) }
-
-"//".*          { 
-                    // 单行注释，直接忽略
-                }
-
-"/*"            {
-                    // 多行注释开始
-                    int comment_depth = 1;
-                    std::string comment_text;
-                    char prev = '\0';
-                    
-                    while (comment_depth > 0) {
-                        char c = yyinput();
-                        if (c == EOF) {
-                            _parser.reportError(loc, "Unterminated comment");
-                            break;
-                        }
-                        
-                        // 更新位置信息
-                        if (c == '\n') {
-                            loc.lines(1);
-                            loc.step();
-                        } else {
-                            loc.step();
-                            loc.columns(1);
-                        }
-                        
-                        if (prev == '/' && c == '*') {
-                            comment_depth++;
-                            comment_text += c;
-                            prev = '\0';
-                        } else if (prev == '*' && c == '/') {
-                            comment_depth--;
-                            if (comment_depth > 0) {
-                                comment_text += c;
-                            }
-                            prev = '\0';
-                        } else {
-                            if (prev != '\0') {
-                                comment_text += prev;
-                            }
-                            prev = c;
-                        }
-                    }
-                }
 
 {IDENTIFIER}    { 
                     auto str = std::string(yytext);
