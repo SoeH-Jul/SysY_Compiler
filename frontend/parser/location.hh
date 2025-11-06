@@ -53,7 +53,7 @@
 #endif
 #endif
 
-#line 4 "frontend/parser/yacc.y"
+#line 5 "frontend/parser/yacc.y"
 namespace FE
 {
 #line 59 "frontend/parser/location.hh"
@@ -229,7 +229,7 @@ namespace FE
         return ostr;
     }
 
-#line 4 "frontend/parser/yacc.y"
+#line 5 "frontend/parser/yacc.y"
 }  // namespace FE
 #line 305 "frontend/parser/location.hh"
 

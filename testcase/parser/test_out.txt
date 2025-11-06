@@ -1,0 +1,229 @@
+ASTree
+|-- FuncDecl testDanglingElse(int x, int y) -> int, line: 3
+|   `-- BlockStmt, line: 3
+|       |-- IfStmt
+|       |   |-- Condition:
+|       |   |   `-- BinaryExpr >
+|       |   |       |-- LeftValueExpr x
+|       |   |       `-- literal int: 0
+|       |   |-- Then:
+|       |   |   `-- IfStmt
+|       |   |       |-- Condition:
+|       |   |       |   `-- BinaryExpr >
+|       |   |       |       |-- LeftValueExpr y
+|       |   |       |       `-- literal int: 0
+|       |   |       |-- Then:
+|       |   |       |   `-- ReturnStmt
+|       |   |       |       `-- literal int: 1
+|       |   |       `-- Else:
+|       |   |           `-- ReturnStmt
+|       |   |               `-- literal int: 2
+|       `-- ReturnStmt
+|           `-- literal int: 3
+|-- FuncDecl testNotOperator() -> int, line: 13
+|   `-- BlockStmt, line: 13
+|       |-- VarDeclStmt
+|       |   `-- VarDeclaration, BaseType: int
+|       |       `-- VarDeclarator
+|       |           |-- Var: 
+|       |           |   `-- LeftValueExpr a
+|       |           `-- Init: 
+|       |               `-- Initializer
+|       |                   `-- literal int: 5
+|       |-- VarDeclStmt
+|       |   `-- VarDeclaration, BaseType: float
+|       |       `-- VarDeclarator
+|       |           |-- Var: 
+|       |           |   `-- LeftValueExpr b
+|       |           `-- Init: 
+|       |               `-- Initializer
+|       |                   `-- literal float: 3.140000
+|       |-- VarDeclStmt
+|       |   `-- VarDeclaration, BaseType: int
+|       |       `-- VarDeclarator
+|       |           |-- Var: 
+|       |           |   `-- LeftValueExpr c
+|       |           `-- Init: 
+|       |               `-- Initializer
+|       |                   `-- UnaryExpr !
+|       |                       `-- LeftValueExpr a
+|       |-- VarDeclStmt
+|       |   `-- VarDeclaration, BaseType: float
+|       |       `-- VarDeclarator
+|       |           |-- Var: 
+|       |           |   `-- LeftValueExpr d
+|       |           `-- Init: 
+|       |               `-- Initializer
+|       |                   `-- UnaryExpr !
+|       |                       `-- LeftValueExpr b
+|       `-- ReturnStmt
+|           `-- UnaryExpr !
+|               `-- LeftValueExpr c
+|-- VarDeclStmt
+|   `-- VarDeclaration, BaseType: int
+|       `-- VarDeclarator
+|           |-- Var: 
+|           |   `-- LeftValueExpr SIZE
+|           `-- Init: 
+|               `-- Initializer
+|                   `-- literal int: 5
+|-- FuncDecl testConstArray() -> int, line: 23
+|   `-- BlockStmt, line: 23
+|       |-- VarDeclStmt
+|       |   `-- VarDeclaration, BaseType: int
+|       |       `-- VarDeclarator
+|       |           |-- Var: 
+|       |           |   `-- LeftValueExpr arr
+|       |           |       `-- LeftValueExpr SIZE
+|       |           `-- Init: 
+|       |               `-- InitializerList
+|       |                   |-- Initializer
+|       |                   |   `-- literal int: 1
+|       |                   |-- Initializer
+|       |                   |   `-- literal int: 2
+|       |                   |-- Initializer
+|       |                   |   `-- literal int: 3
+|       |                   |-- Initializer
+|       |                   |   `-- literal int: 4
+|       |                   `-- Initializer
+|       |                       `-- literal int: 5
+|       `-- ReturnStmt
+|           `-- LeftValueExpr arr
+|               `-- literal int: 2
+|-- FuncDecl testNumbers() -> int, line: 29
+|   `-- BlockStmt, line: 29
+|       |-- VarDeclStmt
+|       |   `-- VarDeclaration, BaseType: int
+|       |       `-- VarDeclarator
+|       |           |-- Var: 
+|       |           |   `-- LeftValueExpr dec
+|       |           `-- Init: 
+|       |               `-- Initializer
+|       |                   `-- literal int: 2147483647
+|       |-- VarDeclStmt
+|       |   `-- VarDeclaration, BaseType: int
+|       |       `-- VarDeclarator
+|       |           |-- Var: 
+|       |           |   `-- LeftValueExpr hex
+|       |           `-- Init: 
+|       |               `-- Initializer
+|       |                   `-- literal int: 2147483647
+|       |-- VarDeclStmt
+|       |   `-- VarDeclaration, BaseType: int
+|       |       `-- VarDeclarator
+|       |           |-- Var: 
+|       |           |   `-- LeftValueExpr oct
+|       |           `-- Init: 
+|       |               `-- Initializer
+|       |                   `-- literal int: 511
+|       |-- VarDeclStmt
+|       |   `-- VarDeclaration, BaseType: int
+|       |       `-- VarDeclarator
+|       |           |-- Var: 
+|       |           |   `-- LeftValueExpr neg
+|       |           `-- Init: 
+|       |               `-- Initializer
+|       |                   `-- UnaryExpr -
+|       |                       `-- literal long long: 2147483648
+|       |-- VarDeclStmt
+|       |   `-- VarDeclaration, BaseType: float
+|       |       `-- VarDeclarator
+|       |           |-- Var: 
+|       |           |   `-- LeftValueExpr f1
+|       |           `-- Init: 
+|       |               `-- Initializer
+|       |                   `-- literal float: 3.140000
+|       |-- VarDeclStmt
+|       |   `-- VarDeclaration, BaseType: float
+|       |       `-- VarDeclarator
+|       |           |-- Var: 
+|       |           |   `-- LeftValueExpr f2
+|       |           `-- Init: 
+|       |               `-- Initializer
+|       |                   `-- literal float: 0.500000
+|       |-- VarDeclStmt
+|       |   `-- VarDeclaration, BaseType: float
+|       |       `-- VarDeclarator
+|       |           |-- Var: 
+|       |           |   `-- LeftValueExpr f3
+|       |           `-- Init: 
+|       |               `-- Initializer
+|       |                   `-- literal float: 5.000000
+|       `-- ReturnStmt
+|           `-- BinaryExpr +
+|               |-- BinaryExpr +
+|               |   |-- LeftValueExpr dec
+|               |   `-- LeftValueExpr hex
+|               `-- LeftValueExpr oct
+`-- FuncDecl main() -> int, line: 43
+    `-- BlockStmt, line: 43
+        |-- VarDeclStmt
+        |   `-- VarDeclaration, BaseType: int
+        |       `-- VarDeclarator
+        |           |-- Var: 
+        |           |   `-- LeftValueExpr result1
+        |           `-- Init: 
+        |               `-- Initializer
+        |                   `-- Call testDanglingElse
+        |                       |-- Arg 0: 
+        |                       |   `-- literal int: 1
+        |                       `-- Arg 1: 
+        |                           `-- literal int: 2
+        |-- VarDeclStmt
+        |   `-- VarDeclaration, BaseType: int
+        |       `-- VarDeclarator
+        |           |-- Var: 
+        |           |   `-- LeftValueExpr result2
+        |           `-- Init: 
+        |               `-- Initializer
+        |                   `-- Call testNotOperator
+        |-- VarDeclStmt
+        |   `-- VarDeclaration, BaseType: int
+        |       `-- VarDeclarator
+        |           |-- Var: 
+        |           |   `-- LeftValueExpr result3
+        |           `-- Init: 
+        |               `-- Initializer
+        |                   `-- Call testConstArray
+        |-- VarDeclStmt
+        |   `-- VarDeclaration, BaseType: int
+        |       `-- VarDeclarator
+        |           |-- Var: 
+        |           |   `-- LeftValueExpr result4
+        |           `-- Init: 
+        |               `-- Initializer
+        |                   `-- Call testNumbers
+        |-- ExprStmt line: 50
+        |   `-- Call putint
+        |       `-- Arg 0: 
+        |           `-- LeftValueExpr result1
+        |-- ExprStmt line: 51
+        |   `-- Call putch
+        |       `-- Arg 0: 
+        |           `-- literal int: 10
+        |-- ExprStmt line: 52
+        |   `-- Call putint
+        |       `-- Arg 0: 
+        |           `-- LeftValueExpr result2
+        |-- ExprStmt line: 53
+        |   `-- Call putch
+        |       `-- Arg 0: 
+        |           `-- literal int: 10
+        |-- ExprStmt line: 54
+        |   `-- Call putint
+        |       `-- Arg 0: 
+        |           `-- LeftValueExpr result3
+        |-- ExprStmt line: 55
+        |   `-- Call putch
+        |       `-- Arg 0: 
+        |           `-- literal int: 10
+        |-- ExprStmt line: 56
+        |   `-- Call putint
+        |       `-- Arg 0: 
+        |           `-- LeftValueExpr result4
+        |-- ExprStmt line: 57
+        |   `-- Call putch
+        |       `-- Arg 0: 
+        |           `-- literal int: 10
+        `-- ReturnStmt
+            `-- literal int: 0
