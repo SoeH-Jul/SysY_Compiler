@@ -50,44 +50,22 @@ namespace ME
 
     void ASTCodeGen::handleGlobalVarDecl(FE::AST::VarDeclStmt* decls, Module* m)
     {
-        // 处理全局变量声明
-        // 全局变量的处理已经在VarDeclaration::visit中实现
-        // 这里直接访问VarDeclStmt，它会调用VarDeclaration::visit
-        if (decls && decls->decl)
-        {
-            apply(*this, *(decls->decl), m);
-        }
+        // TODO(Lab 3-2): 生成全局变量声明 IR（支持标量与数组的初值）
+        (void)decls;
+        (void)m;
+        TODO("Lab3-2: Implement global var declaration IR generation");
     }
 
     void ASTCodeGen::visit(FE::AST::Root& node, Module* m)
     {
-        // 1. 注册库函数
+        // 示例：注册库函数
         libFuncRegister(m);
 
-        // 2. 遍历所有顶层语句
-        auto* stmts = node.getStmts();
-        if (!stmts) return;
-
-        for (auto* stmt : *stmts)
-        {
-            if (!stmt) continue;
-
-            // 判断是全局变量声明还是函数定义
-            if (stmt->isVarDeclStmt())
-            {
-                // 全局变量声明：调用handleGlobalVarDecl或直接访问
-                auto* varDeclStmt = dynamic_cast<FE::AST::VarDeclStmt*>(stmt);
-                if (varDeclStmt)
-                {
-                    handleGlobalVarDecl(varDeclStmt, m);
-                }
-            }
-            else
-            {
-                // 函数定义或其他语句：直接访问
-                apply(*this, *stmt, m);
-            }
-        }
+        // TODO(Lab 3-2): 生成模块级 IR
+        // 处理顶层语句：全局变量声明、函数定义等
+        (void)node;
+        (void)m;
+        TODO("Lab3-2: Implement Root IR generation");
     }
 
     LoadInst* ASTCodeGen::createLoadInst(DataType t, Operand* ptr, size_t resReg)
@@ -212,14 +190,6 @@ namespace ME
     std::list<Instruction*> ASTCodeGen::createTypeConvertInst(DataType from, DataType to, size_t srcReg)
     {
         if (from == to) return {};
-        
-        // PTR类型不能进行类型转换
-        if (from == DataType::PTR || to == DataType::PTR)
-        {
-            ERROR("Cannot convert to/from PTR type: from=%d to=%d", static_cast<int>(from), static_cast<int>(to));
-            return {};
-        }
-        
         ASSERT((from == DataType::I1) || (from == DataType::I32) || (from == DataType::F32));
         ASSERT((to == DataType::I1) || (to == DataType::I32) || (to == DataType::F32));
 

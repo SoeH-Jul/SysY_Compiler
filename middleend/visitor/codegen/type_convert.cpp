@@ -225,44 +225,6 @@ namespace ME
 
         DataType srcType = convert(node.attr.val.value.type);
 
-        // 如果推断类型是F32，但实际是LeftValExpr且变量类型是i32，使用实际变量类型
-        // 这样可以避免将i32值错误地用于float操作
-        if (srcType == DataType::F32)
-        {
-            if (auto* lvalExpr = dynamic_cast<FE::AST::LeftValExpr*>(&node))
-            {
-                if (lvalExpr->entry)
-                {
-                    FE::Sym::Entry* entry = lvalExpr->entry;
-                    DataType actualType = DataType::F32;
-                    
-                    // 检查全局变量
-                    bool isGlobal = (glbSymbols.find(entry) != glbSymbols.end());
-                    if (isGlobal && glbSymbols.find(entry) != glbSymbols.end())
-                    {
-                        FE::AST::VarAttr attr = glbSymbols.at(entry);
-                        actualType = convert(attr.type);
-                    }
-                    // 检查局部变量
-                    else if (curFunc != nullptr)
-                    {
-                        size_t ptrReg = name2reg.getReg(entry);
-                        if (ptrReg != static_cast<size_t>(-1) && reg2attr.find(ptrReg) != reg2attr.end())
-                        {
-                            FE::AST::VarAttr attr = reg2attr[ptrReg];
-                            actualType = convert(attr.type);
-                        }
-                    }
-                    
-                    // 如果实际变量类型是i32，使用i32操作而不是float操作
-                    if (actualType == DataType::I32)
-                    {
-                        srcType = DataType::I32;
-                    }
-                }
-            }
-        }
-
         if (srcType == DataType::I1)
         {
             auto convInsts = createTypeConvertInst(srcType, DataType::I32, srcReg);
@@ -347,96 +309,15 @@ namespace ME
 
             pType = DataType::I32;
         }
-        // 类型转换：需要检查实际类型，特别是对于 UnaryExpr 和 LeftValExpr
-        // 辅助函数：获取表达式的实际类型
-        auto getActualType = [&](FE::AST::ExprNode& expr, DataType inferredType) -> DataType {
-            if (pType == DataType::F32 && inferredType == DataType::F32)
-            {
-                // 检查是否是 UnaryExpr，如果是，检查子表达式的实际类型
-                if (auto* unaryExpr = dynamic_cast<FE::AST::UnaryExpr*>(&expr))
-                {
-                    if (unaryExpr->expr)
-                    {
-                        if (auto* lvalExpr = dynamic_cast<FE::AST::LeftValExpr*>(unaryExpr->expr))
-                        {
-                            if (lvalExpr->entry)
-                            {
-                                FE::Sym::Entry* entry = lvalExpr->entry;
-                                bool isGlobal = (glbSymbols.find(entry) != glbSymbols.end());
-                                if (isGlobal && glbSymbols.find(entry) != glbSymbols.end())
-                                {
-                                    FE::AST::VarAttr attr = glbSymbols.at(entry);
-                                    DataType varType = convert(attr.type);
-                                    if (varType == DataType::I32)
-                                    {
-                                        return DataType::I32;
-                                    }
-                                }
-                                else if (curFunc != nullptr)
-                                {
-                                    size_t ptrReg = name2reg.getReg(entry);
-                                    if (ptrReg != static_cast<size_t>(-1) && reg2attr.find(ptrReg) != reg2attr.end())
-                                    {
-                                        FE::AST::VarAttr attr = reg2attr[ptrReg];
-                                        DataType varType = convert(attr.type);
-                                        if (varType == DataType::I32)
-                                        {
-                                            return DataType::I32;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                // 检查是否是 LeftValExpr，如果是，检查变量的实际类型
-                else if (auto* lvalExpr = dynamic_cast<FE::AST::LeftValExpr*>(&expr))
-                {
-                    if (lvalExpr->entry)
-                    {
-                        FE::Sym::Entry* entry = lvalExpr->entry;
-                        bool isGlobal = (glbSymbols.find(entry) != glbSymbols.end());
-                        if (isGlobal && glbSymbols.find(entry) != glbSymbols.end())
-                        {
-                            FE::AST::VarAttr attr = glbSymbols.at(entry);
-                            DataType varType = convert(attr.type);
-                            if (varType == DataType::I32)
-                            {
-                                return DataType::I32;
-                            }
-                        }
-                        else if (curFunc != nullptr)
-                        {
-                            size_t ptrReg = name2reg.getReg(entry);
-                            if (ptrReg != static_cast<size_t>(-1) && reg2attr.find(ptrReg) != reg2attr.end())
-                            {
-                                FE::AST::VarAttr attr = reg2attr[ptrReg];
-                                DataType varType = convert(attr.type);
-                                if (varType == DataType::I32)
-                                {
-                                    return DataType::I32;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            return inferredType;
-        };
-        
-        DataType actualLhsType = getActualType(lhs, lhsType);
-        DataType actualRhsType = getActualType(rhs, rhsType);
-        
-        if (actualLhsType != pType)
+        else if (lhsType != pType)
         {
-            auto convInsts = createTypeConvertInst(actualLhsType, pType, lhsReg);
+            auto convInsts = createTypeConvertInst(lhsType, pType, lhsReg);
             for (auto& inst : convInsts) block->insert(inst);
             lhsReg = getMaxReg();
         }
-        
-        if (actualRhsType != pType)
+        else if (rhsType != pType)
         {
-            auto convInsts = createTypeConvertInst(actualRhsType, pType, rhsReg);
+            auto convInsts = createTypeConvertInst(rhsType, pType, rhsReg);
             for (auto& inst : convInsts) block->insert(inst);
             rhsReg = getMaxReg();
         }
