@@ -96,10 +96,29 @@ namespace ME
                 delete curScope;
                 curScope = parent;
             }
+            void resetToRoot()
+            {
+                // 重置到根作用域：删除所有子作用域，只保留根作用域
+                while (curScope && curScope->parent != nullptr)
+                {
+                    Scope* parent = curScope->parent;
+                    delete curScope;
+                    curScope = parent;
+                }
+                // 如果根作用域也不存在，创建一个新的
+                if (curScope == nullptr)
+                {
+                    curScope = new Scope(nullptr);
+                }
+                // 清空根作用域的符号表
+                curScope->sym2Reg.clear();
+            }
         } name2reg;
         std::map<size_t, FE::AST::VarAttr>        reg2attr;
         std::map<size_t, bool>                    paramPtrTab;  // if the i-th param is a pointer or not
         std::map<FE::AST::LeftValExpr*, Operand*> lval2ptr;
+        size_t                                    funcEntryLabel;
+        size_t                                    funcStartLabel;
 
       public:
         ASTCodeGen(const std::map<FE::Sym::Entry*, FE::AST::VarAttr>& glbSymbols,
@@ -111,7 +130,9 @@ namespace ME
               name2reg(),
               reg2attr(),
               paramPtrTab(),
-              lval2ptr()
+              lval2ptr(),
+              funcEntryLabel(0),
+              funcStartLabel(0)
         {}
 
       private:
