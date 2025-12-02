@@ -6,6 +6,7 @@
 #include <debug.h>
 #include <string>
 #include <sstream>
+#include <iomanip>
 #include <map>
 
 namespace ME
@@ -74,7 +75,8 @@ namespace ME
         virtual std::string toString() const override
         {
             std::stringstream ss;
-            ss << "0x" << std::hex << FLOAT_TO_DOUBLE_BITS(value);
+            long long bits = FLOAT_TO_DOUBLE_BITS(value);
+            ss << "0x" << std::hex << std::setfill('0') << std::setw(16) << bits;
             return ss.str();
         }
         virtual size_t getRegNum() const override { ERROR("ImmeF32Operand does not have a register"); }

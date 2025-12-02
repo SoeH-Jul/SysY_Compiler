@@ -6,54 +6,72 @@
 #include <stdio.h>
 
 #ifndef ERROR
-#define ERROR(...)                                                                     \
-    do {                                                                               \
-        char message[256];                                                             \
-        sprintf(message, __VA_ARGS__);                                                 \
-        std::cerr << "\033[;31;1m";                                                    \
-        std::cerr << "ERROR: ";                                                        \
-        std::cerr << "\033[0;37;1m";                                                   \
-        std::cerr << message << std::endl;                                             \
-        std::cerr << "\033[0;33;1m";                                                   \
-        std::cerr << "File: \033[4;37;1m" << __FILE__ << ":" << __LINE__ << std::endl; \
-        std::cerr << "\033[0m";                                                        \
-        assert(false);                                                                 \
+#define ERROR(...)                                                                  \
+    do {                                                                            \
+        char message[256];                                                          \
+        snprintf(message, sizeof(message), __VA_ARGS__);                            \
+        std::cerr << "\033[;31;1m";                                                 \
+        std::cerr << "ERROR: ";                                                     \
+        std::cerr << "\033[0;37;1m";                                                \
+        std::cerr << message << std::endl;                                          \
+        std::cerr << "\033[0;33;1m";                                                \
+        std::cerr << "File: \033[4;37;1m" << __FILE__ << ":" << __LINE__ << "\n";   \
+        std::cerr << "\033[0m";                                                     \
+        assert(false);                                                              \
     } while (0)
 #endif  // ERROR
 
+#ifndef WARNING
+#define WARNING(...)                                                                \
+    do {                                                                            \
+        char message[256];                                                          \
+        snprintf(message, sizeof(message), __VA_ARGS__);                            \
+        fprintf(stderr, "[WARNING] %s:%d: %s\n", __FILE__, __LINE__, message);      \
+    } while (0)
+#endif  // WARNING
+
+#ifndef INFO
+#define INFO(...)                                                                   \
+    do {                                                                            \
+        char message[256];                                                          \
+        snprintf(message, sizeof(message), __VA_ARGS__);                            \
+        fprintf(stdout, "[INFO] %s:%d: %s\n", __FILE__, __LINE__, message);         \
+    } while (0)
+#endif  // INFO
+
 #ifndef TODO
-#define TODO(...)                                                                      \
-    do {                                                                               \
-        char message[256];                                                             \
-        sprintf(message, __VA_ARGS__);                                                 \
-        std::cerr << "\033[;34;1m";                                                    \
-        std::cerr << "TODO: ";                                                         \
-        std::cerr << "\033[0;37;1m";                                                   \
-        std::cerr << message << std::endl;                                             \
-        std::cerr << "\033[0;33;1m";                                                   \
-        std::cerr << "File: \033[4;37;1m" << __FILE__ << ":" << __LINE__ << std::endl; \
-        std::cerr << "\033[0m";                                                        \
-        assert(false);                                                                 \
+#define TODO(...)                                                                   \
+    do {                                                                            \
+        char message[256];                                                          \
+        snprintf(message, sizeof(message), __VA_ARGS__);                            \
+        std::cerr << "\033[;34;1m";                                                 \
+        std::cerr << "TODO: ";                                                      \
+        std::cerr << "\033[0;37;1m";                                                \
+        std::cerr << message << std::endl;                                          \
+        std::cerr << "\033[0;33;1m";                                                \
+        std::cerr << "File: \033[4;37;1m" << __FILE__ << ":" << __LINE__ << "\n";   \
+        std::cerr << "\033[0m";                                                     \
+        assert(false);                                                              \
     } while (0)
 #endif  // TODO
 
 #ifndef LOG
-#define LOG(...)                                                                                 \
-    do {                                                                                         \
-        char message[256];                                                                       \
-        sprintf(message, __VA_ARGS__);                                                           \
-        std::cerr << "\033[;35;1m[\033[4;33;1m" << __FILE__ << ":" << __LINE__ << "\033[;35;1m " \
-                  << __PRETTY_FUNCTION__ << "]";                                                 \
-        std::cerr << "\033[0;37;1m ";                                                            \
-        std::cerr << message << std::endl;                                                       \
-        std::cerr << "\033[0m";                                                                  \
+#define LOG(...)                                                                    \
+    do {                                                                            \
+        char message[256];                                                          \
+        snprintf(message, sizeof(message), __VA_ARGS__);                            \
+        std::cerr << "\033[;35;1m[\033[4;33;1m" << __FILE__ << ":" << __LINE__      \
+                  << "\033[;35;1m " << __PRETTY_FUNCTION__ << "]";                  \
+        std::cerr << "\033[0;37;1m ";                                               \
+        std::cerr << message << std::endl;                                          \
+        std::cerr << "\033[0m";                                                     \
     } while (0)
 #endif  // LOG
 
 #ifndef ASSERT
-#define ASSERT(EXP)                                          \
-    do {                                                     \
-        if (!(EXP)) { ERROR("Assertion failed: %s", #EXP); } \
+#define ASSERT(EXP)                                                                 \
+    do {                                                                            \
+        if (!(EXP)) { ERROR("Assertion failed: %s", #EXP); }                        \
     } while (0)
 #endif  // ASSERT
 

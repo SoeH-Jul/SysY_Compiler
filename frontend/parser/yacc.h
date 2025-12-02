@@ -48,6 +48,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 #include <sstream>
 #include <frontend/ast/ast_defs.h>
 #include <frontend/ast/ast.h>
@@ -62,9 +63,8 @@ namespace FE
     class Scanner;
 }  // namespace FE
 
-#line 67 "frontend/parser/yacc.h"
+#line 68 "frontend/parser/yacc.h"
 
-#include <cassert>
 #include <cstdlib>  // std::abort
 #include <iostream>
 #include <stdexcept>
@@ -108,11 +108,6 @@ namespace FE
 #define YY_CONSTEXPR
 #endif
 #include "location.hh"
-#include <typeinfo>
-#ifndef YY_ASSERT
-#include <cassert>
-#define YY_ASSERT assert
-#endif
 
 #ifndef YY_ATTRIBUTE_PURE
 #if defined __GNUC__ && 2 < __GNUC__ + (96 <= __GNUC_MINOR__)
@@ -197,7 +192,7 @@ namespace FE
 #line 4 "frontend/parser/yacc.y"
 namespace FE
 {
-#line 208 "frontend/parser/yacc.h"
+#line 204 "frontend/parser/yacc.h"
 
     /// A Bison parser.
     class YaccParser
@@ -221,13 +216,12 @@ namespace FE
             typedef value_type self_type;
 
             /// Empty construction.
-            value_type() YY_NOEXCEPT : yyraw_(), yytypeid_(YY_NULLPTR) {}
+            value_type() YY_NOEXCEPT : yyraw_() {}
 
             /// Construct and fill.
             template <typename T>
-            value_type(YY_RVREF(T) t) : yytypeid_(&typeid(T))
+            value_type(YY_RVREF(T) t)
             {
-                YY_ASSERT(sizeof(T) <= size);
                 new (yyas_<T>()) T(YY_MOVE(t));
             }
 
@@ -239,16 +233,13 @@ namespace FE
 #endif
 
             /// Destruction, allowed only if empty.
-            ~value_type() YY_NOEXCEPT { YY_ASSERT(!yytypeid_); }
+            ~value_type() YY_NOEXCEPT {}
 
 #if 201103L <= YY_CPLUSPLUS
             /// Instantiate a \a T in here from \a t.
             template <typename T, typename... U>
             T& emplace(U&&... u)
             {
-                YY_ASSERT(!yytypeid_);
-                YY_ASSERT(sizeof(T) <= size);
-                yytypeid_ = &typeid(T);
                 return *new (yyas_<T>()) T(std::forward<U>(u)...);
             }
 #else
@@ -256,9 +247,6 @@ namespace FE
             template <typename T>
             T& emplace()
             {
-                YY_ASSERT(!yytypeid_);
-                YY_ASSERT(sizeof(T) <= size);
-                yytypeid_ = &typeid(T);
                 return *new (yyas_<T>()) T();
             }
 
@@ -266,9 +254,6 @@ namespace FE
             template <typename T>
             T& emplace(const T& t)
             {
-                YY_ASSERT(!yytypeid_);
-                YY_ASSERT(sizeof(T) <= size);
-                yytypeid_ = &typeid(T);
                 return *new (yyas_<T>()) T(t);
             }
 #endif
@@ -293,9 +278,6 @@ namespace FE
             template <typename T>
             T& as() YY_NOEXCEPT
             {
-                YY_ASSERT(yytypeid_);
-                YY_ASSERT(*yytypeid_ == typeid(T));
-                YY_ASSERT(sizeof(T) <= size);
                 return *yyas_<T>();
             }
 
@@ -303,9 +285,6 @@ namespace FE
             template <typename T>
             const T& as() const YY_NOEXCEPT
             {
-                YY_ASSERT(yytypeid_);
-                YY_ASSERT(*yytypeid_ == typeid(T));
-                YY_ASSERT(sizeof(T) <= size);
                 return *yyas_<T>();
             }
 
@@ -320,8 +299,6 @@ namespace FE
             template <typename T>
             void swap(self_type& that) YY_NOEXCEPT
             {
-                YY_ASSERT(yytypeid_);
-                YY_ASSERT(*yytypeid_ == *that.yytypeid_);
                 std::swap(as<T>(), that.as<T>());
             }
 
@@ -362,7 +339,6 @@ namespace FE
             void destroy()
             {
                 as<T>().~T();
-                yytypeid_ = YY_NULLPTR;
             }
 
           private:
@@ -392,57 +368,90 @@ namespace FE
             /// An auxiliary type to compute the largest semantic type.
             union union_type
             {
-                // ASSIGN_EXPR
+                // ARRAY_DIM_EXPR
                 // EXPR
                 // NOCOMMA_EXPR
                 // LOGICAL_OR_EXPR
+                // LOGICAL_AND_EXPR
+                // EQUALITY_EXPR
+                // RELATIONAL_EXPR
+                // ADDSUB_EXPR
+                // MULDIV_EXPR
+                // UNARY_EXPR
+                // BASIC_EXPR
+                // FUNC_CALL_EXPR
+                // ASSIGN_EXPR
+                // LEFT_VAL_EXPR
+                // LITERAL_EXPR
                 char dummy1[sizeof(FE::AST::ExprNode*)];
 
-                // PROGRAM
-                char dummy2[sizeof(FE::AST::Root*)];
+                // INITIALIZER
+                char dummy2[sizeof(FE::AST::InitDecl*)];
 
+                // UNARY_OP
+                char dummy3[sizeof(FE::AST::Operator)];
+
+                // PARAM_DECLARATOR
+                char dummy4[sizeof(FE::AST::ParamDeclarator*)];
+
+                // PROGRAM
+                char dummy5[sizeof(FE::AST::Root*)];
+
+                // GLOBAL_DECL
                 // STMT
                 // CONTINUE_STMT
                 // EXPR_STMT
-                // VAR_DECL_STMT
                 // FUNC_BODY
-                // FUNC_DECL_STMT
                 // FOR_STMT
                 // IF_STMT
-                char dummy3[sizeof(FE::AST::StmtNode*)];
+                // WHILE_STMT
+                // RETURN_STMT
+                // BREAK_STMT
+                // BLOCK_STMT
+                char dummy6[sizeof(FE::AST::StmtNode*)];
 
                 // TYPE
-                char dummy4[sizeof(FE::AST::Type*)];
+                // VAR_TYPE
+                char dummy7[sizeof(FE::AST::Type*)];
 
                 // VAR_DECLARATION
-                char dummy5[sizeof(FE::AST::VarDeclaration*)];
+                // LOCAL_VAR_DECL
+                char dummy8[sizeof(FE::AST::VarDeclaration*)];
 
                 // VAR_DECLARATOR
-                char dummy6[sizeof(FE::AST::VarDeclarator*)];
+                char dummy9[sizeof(FE::AST::VarDeclarator*)];
 
                 // FLOAT_CONST
-                char dummy7[sizeof(double)];
+                char dummy10[sizeof(double)];
 
                 // INT_CONST
-                char dummy8[sizeof(int)];
+                char dummy11[sizeof(int)];
 
                 // LL_CONST
-                char dummy9[sizeof(long long)];
+                char dummy12[sizeof(long long)];
 
                 // STR_CONST
                 // ERR_TOKEN
                 // SLASH_COMMENT
                 // IDENT
-                char dummy10[sizeof(std::string)];
+                char dummy13[sizeof(std::string)];
+
+                // ARRAY_DIM_LIST
+                // EXPR_LIST
+                char dummy14[sizeof(std::vector<FE::AST::ExprNode*>*)];
+
+                // INITIALIZER_LIST
+                char dummy15[sizeof(std::vector<FE::AST::InitDecl*>*)];
 
                 // PARAM_DECLARATOR_LIST
-                char dummy11[sizeof(std::vector<FE::AST::ParamDeclarator*>*)];
+                char dummy16[sizeof(std::vector<FE::AST::ParamDeclarator*>*)];
 
+                // GLOBAL_DECL_LIST
                 // STMT_LIST
-                char dummy12[sizeof(std::vector<FE::AST::StmtNode*>*)];
+                char dummy17[sizeof(std::vector<FE::AST::StmtNode*>*)];
 
                 // VAR_DECLARATOR_LIST
-                char dummy13[sizeof(std::vector<FE::AST::VarDeclarator*>*)];
+                char dummy18[sizeof(std::vector<FE::AST::VarDeclarator*>*)];
             };
 
             /// The size of the largest semantic type.
@@ -459,9 +468,6 @@ namespace FE
                 /// A buffer large enough to store any of the semantic values.
                 char yyraw_[size];
             };
-
-            /// Whether the content is built: if defined, the name of the stored type.
-            const std::type_info* yytypeid_;
         };
 
 #endif
@@ -489,7 +495,7 @@ namespace FE
             enum token_kind_type
             {
                 TOKEN_YYEMPTY       = -2,
-                TOKEN_YYEOF         = 0,    // "end of file"
+                TOKEN_END           = 0,    // END
                 TOKEN_YYerror       = 256,  // error
                 TOKEN_YYUNDEF       = 257,  // "invalid token"
                 TOKEN_INT_CONST     = 258,  // INT_CONST
@@ -533,8 +539,7 @@ namespace FE
                 TOKEN_RBRACKET      = 296,  // RBRACKET
                 TOKEN_LBRACE        = 297,  // LBRACE
                 TOKEN_RBRACE        = 298,  // RBRACE
-                TOKEN_END           = 299,  // END
-                TOKEN_THEN          = 300   // THEN
+                TOKEN_THEN          = 299   // THEN
             };
             /// Backward compatibility alias (Bison 3.6).
             typedef token_kind_type yytokentype;
@@ -551,9 +556,9 @@ namespace FE
         {
             enum symbol_kind_type
             {
-                YYNTOKENS               = 46,  ///< Number of tokens.
+                YYNTOKENS               = 45,  ///< Number of tokens.
                 S_YYEMPTY               = -2,
-                S_YYEOF                 = 0,   // "end of file"
+                S_YYEOF                 = 0,   // END
                 S_YYerror               = 1,   // error
                 S_YYUNDEF               = 2,   // "invalid token"
                 S_INT_CONST             = 3,   // INT_CONST
@@ -597,28 +602,50 @@ namespace FE
                 S_RBRACKET              = 41,  // RBRACKET
                 S_LBRACE                = 42,  // LBRACE
                 S_RBRACE                = 43,  // RBRACE
-                S_END                   = 44,  // END
-                S_THEN                  = 45,  // THEN
-                S_YYACCEPT              = 46,  // $accept
-                S_PROGRAM               = 47,  // PROGRAM
-                S_STMT_LIST             = 48,  // STMT_LIST
-                S_STMT                  = 49,  // STMT
-                S_CONTINUE_STMT         = 50,  // CONTINUE_STMT
-                S_EXPR_STMT             = 51,  // EXPR_STMT
-                S_VAR_DECLARATION       = 52,  // VAR_DECLARATION
-                S_VAR_DECL_STMT         = 53,  // VAR_DECL_STMT
-                S_FUNC_BODY             = 54,  // FUNC_BODY
-                S_FUNC_DECL_STMT        = 55,  // FUNC_DECL_STMT
+                S_THEN                  = 44,  // THEN
+                S_YYACCEPT              = 45,  // $accept
+                S_PROGRAM               = 46,  // PROGRAM
+                S_GLOBAL_DECL_LIST      = 47,  // GLOBAL_DECL_LIST
+                S_GLOBAL_DECL           = 48,  // GLOBAL_DECL
+                S_STMT_LIST             = 49,  // STMT_LIST
+                S_STMT                  = 50,  // STMT
+                S_CONTINUE_STMT         = 51,  // CONTINUE_STMT
+                S_EXPR_STMT             = 52,  // EXPR_STMT
+                S_VAR_DECLARATION       = 53,  // VAR_DECLARATION
+                S_LOCAL_VAR_DECL        = 54,  // LOCAL_VAR_DECL
+                S_FUNC_BODY             = 55,  // FUNC_BODY
                 S_FOR_STMT              = 56,  // FOR_STMT
                 S_IF_STMT               = 57,  // IF_STMT
-                S_PARAM_DECLARATOR_LIST = 58,  // PARAM_DECLARATOR_LIST
-                S_VAR_DECLARATOR        = 59,  // VAR_DECLARATOR
-                S_VAR_DECLARATOR_LIST   = 60,  // VAR_DECLARATOR_LIST
-                S_ASSIGN_EXPR           = 61,  // ASSIGN_EXPR
-                S_EXPR                  = 62,  // EXPR
-                S_NOCOMMA_EXPR          = 63,  // NOCOMMA_EXPR
-                S_LOGICAL_OR_EXPR       = 64,  // LOGICAL_OR_EXPR
-                S_TYPE                  = 65   // TYPE
+                S_WHILE_STMT            = 58,  // WHILE_STMT
+                S_RETURN_STMT           = 59,  // RETURN_STMT
+                S_BREAK_STMT            = 60,  // BREAK_STMT
+                S_BLOCK_STMT            = 61,  // BLOCK_STMT
+                S_PARAM_DECLARATOR      = 62,  // PARAM_DECLARATOR
+                S_PARAM_DECLARATOR_LIST = 63,  // PARAM_DECLARATOR_LIST
+                S_ARRAY_DIM_EXPR        = 64,  // ARRAY_DIM_EXPR
+                S_ARRAY_DIM_LIST        = 65,  // ARRAY_DIM_LIST
+                S_VAR_DECLARATOR        = 66,  // VAR_DECLARATOR
+                S_VAR_DECLARATOR_LIST   = 67,  // VAR_DECLARATOR_LIST
+                S_INITIALIZER           = 68,  // INITIALIZER
+                S_INITIALIZER_LIST      = 69,  // INITIALIZER_LIST
+                S_EXPR_LIST             = 70,  // EXPR_LIST
+                S_EXPR                  = 71,  // EXPR
+                S_NOCOMMA_EXPR          = 72,  // NOCOMMA_EXPR
+                S_LOGICAL_OR_EXPR       = 73,  // LOGICAL_OR_EXPR
+                S_LOGICAL_AND_EXPR      = 74,  // LOGICAL_AND_EXPR
+                S_EQUALITY_EXPR         = 75,  // EQUALITY_EXPR
+                S_RELATIONAL_EXPR       = 76,  // RELATIONAL_EXPR
+                S_ADDSUB_EXPR           = 77,  // ADDSUB_EXPR
+                S_MULDIV_EXPR           = 78,  // MULDIV_EXPR
+                S_UNARY_EXPR            = 79,  // UNARY_EXPR
+                S_BASIC_EXPR            = 80,  // BASIC_EXPR
+                S_FUNC_CALL_EXPR        = 81,  // FUNC_CALL_EXPR
+                S_ASSIGN_EXPR           = 82,  // ASSIGN_EXPR
+                S_LEFT_VAL_EXPR         = 83,  // LEFT_VAL_EXPR
+                S_LITERAL_EXPR          = 84,  // LITERAL_EXPR
+                S_TYPE                  = 85,  // TYPE
+                S_VAR_TYPE              = 86,  // VAR_TYPE
+                S_UNARY_OP              = 87   // UNARY_OP
             };
         };
 
@@ -649,33 +676,61 @@ namespace FE
             {
                 switch (this->kind())
                 {
-                    case symbol_kind::S_ASSIGN_EXPR:      // ASSIGN_EXPR
-                    case symbol_kind::S_EXPR:             // EXPR
-                    case symbol_kind::S_NOCOMMA_EXPR:     // NOCOMMA_EXPR
-                    case symbol_kind::S_LOGICAL_OR_EXPR:  // LOGICAL_OR_EXPR
+                    case symbol_kind::S_ARRAY_DIM_EXPR:    // ARRAY_DIM_EXPR
+                    case symbol_kind::S_EXPR:              // EXPR
+                    case symbol_kind::S_NOCOMMA_EXPR:      // NOCOMMA_EXPR
+                    case symbol_kind::S_LOGICAL_OR_EXPR:   // LOGICAL_OR_EXPR
+                    case symbol_kind::S_LOGICAL_AND_EXPR:  // LOGICAL_AND_EXPR
+                    case symbol_kind::S_EQUALITY_EXPR:     // EQUALITY_EXPR
+                    case symbol_kind::S_RELATIONAL_EXPR:   // RELATIONAL_EXPR
+                    case symbol_kind::S_ADDSUB_EXPR:       // ADDSUB_EXPR
+                    case symbol_kind::S_MULDIV_EXPR:       // MULDIV_EXPR
+                    case symbol_kind::S_UNARY_EXPR:        // UNARY_EXPR
+                    case symbol_kind::S_BASIC_EXPR:        // BASIC_EXPR
+                    case symbol_kind::S_FUNC_CALL_EXPR:    // FUNC_CALL_EXPR
+                    case symbol_kind::S_ASSIGN_EXPR:       // ASSIGN_EXPR
+                    case symbol_kind::S_LEFT_VAL_EXPR:     // LEFT_VAL_EXPR
+                    case symbol_kind::S_LITERAL_EXPR:      // LITERAL_EXPR
                         value.move<FE::AST::ExprNode*>(std::move(that.value));
+                        break;
+
+                    case symbol_kind::S_INITIALIZER:  // INITIALIZER
+                        value.move<FE::AST::InitDecl*>(std::move(that.value));
+                        break;
+
+                    case symbol_kind::S_UNARY_OP:  // UNARY_OP
+                        value.move<FE::AST::Operator>(std::move(that.value));
+                        break;
+
+                    case symbol_kind::S_PARAM_DECLARATOR:  // PARAM_DECLARATOR
+                        value.move<FE::AST::ParamDeclarator*>(std::move(that.value));
                         break;
 
                     case symbol_kind::S_PROGRAM:  // PROGRAM
                         value.move<FE::AST::Root*>(std::move(that.value));
                         break;
 
-                    case symbol_kind::S_STMT:            // STMT
-                    case symbol_kind::S_CONTINUE_STMT:   // CONTINUE_STMT
-                    case symbol_kind::S_EXPR_STMT:       // EXPR_STMT
-                    case symbol_kind::S_VAR_DECL_STMT:   // VAR_DECL_STMT
-                    case symbol_kind::S_FUNC_BODY:       // FUNC_BODY
-                    case symbol_kind::S_FUNC_DECL_STMT:  // FUNC_DECL_STMT
-                    case symbol_kind::S_FOR_STMT:        // FOR_STMT
-                    case symbol_kind::S_IF_STMT:         // IF_STMT
+                    case symbol_kind::S_GLOBAL_DECL:    // GLOBAL_DECL
+                    case symbol_kind::S_STMT:           // STMT
+                    case symbol_kind::S_CONTINUE_STMT:  // CONTINUE_STMT
+                    case symbol_kind::S_EXPR_STMT:      // EXPR_STMT
+                    case symbol_kind::S_FUNC_BODY:      // FUNC_BODY
+                    case symbol_kind::S_FOR_STMT:       // FOR_STMT
+                    case symbol_kind::S_IF_STMT:        // IF_STMT
+                    case symbol_kind::S_WHILE_STMT:     // WHILE_STMT
+                    case symbol_kind::S_RETURN_STMT:    // RETURN_STMT
+                    case symbol_kind::S_BREAK_STMT:     // BREAK_STMT
+                    case symbol_kind::S_BLOCK_STMT:     // BLOCK_STMT
                         value.move<FE::AST::StmtNode*>(std::move(that.value));
                         break;
 
-                    case symbol_kind::S_TYPE:  // TYPE
+                    case symbol_kind::S_TYPE:      // TYPE
+                    case symbol_kind::S_VAR_TYPE:  // VAR_TYPE
                         value.move<FE::AST::Type*>(std::move(that.value));
                         break;
 
                     case symbol_kind::S_VAR_DECLARATION:  // VAR_DECLARATION
+                    case symbol_kind::S_LOCAL_VAR_DECL:   // LOCAL_VAR_DECL
                         value.move<FE::AST::VarDeclaration*>(std::move(that.value));
                         break;
 
@@ -702,11 +757,21 @@ namespace FE
                         value.move<std::string>(std::move(that.value));
                         break;
 
+                    case symbol_kind::S_ARRAY_DIM_LIST:  // ARRAY_DIM_LIST
+                    case symbol_kind::S_EXPR_LIST:       // EXPR_LIST
+                        value.move<std::vector<FE::AST::ExprNode*>*>(std::move(that.value));
+                        break;
+
+                    case symbol_kind::S_INITIALIZER_LIST:  // INITIALIZER_LIST
+                        value.move<std::vector<FE::AST::InitDecl*>*>(std::move(that.value));
+                        break;
+
                     case symbol_kind::S_PARAM_DECLARATOR_LIST:  // PARAM_DECLARATOR_LIST
                         value.move<std::vector<FE::AST::ParamDeclarator*>*>(std::move(that.value));
                         break;
 
-                    case symbol_kind::S_STMT_LIST:  // STMT_LIST
+                    case symbol_kind::S_GLOBAL_DECL_LIST:  // GLOBAL_DECL_LIST
+                    case symbol_kind::S_STMT_LIST:         // STMT_LIST
                         value.move<std::vector<FE::AST::StmtNode*>*>(std::move(that.value));
                         break;
 
@@ -735,6 +800,36 @@ namespace FE
             {}
 #else
             basic_symbol(typename Base::kind_type t, const FE::AST::ExprNode*& v, const location_type& l)
+                : Base(t), value(v), location(l)
+            {}
+#endif
+
+#if 201103L <= YY_CPLUSPLUS
+            basic_symbol(typename Base::kind_type t, FE::AST::InitDecl*&& v, location_type&& l)
+                : Base(t), value(std::move(v)), location(std::move(l))
+            {}
+#else
+            basic_symbol(typename Base::kind_type t, const FE::AST::InitDecl*& v, const location_type& l)
+                : Base(t), value(v), location(l)
+            {}
+#endif
+
+#if 201103L <= YY_CPLUSPLUS
+            basic_symbol(typename Base::kind_type t, FE::AST::Operator&& v, location_type&& l)
+                : Base(t), value(std::move(v)), location(std::move(l))
+            {}
+#else
+            basic_symbol(typename Base::kind_type t, const FE::AST::Operator& v, const location_type& l)
+                : Base(t), value(v), location(l)
+            {}
+#endif
+
+#if 201103L <= YY_CPLUSPLUS
+            basic_symbol(typename Base::kind_type t, FE::AST::ParamDeclarator*&& v, location_type&& l)
+                : Base(t), value(std::move(v)), location(std::move(l))
+            {}
+#else
+            basic_symbol(typename Base::kind_type t, const FE::AST::ParamDeclarator*& v, const location_type& l)
                 : Base(t), value(v), location(l)
             {}
 #endif
@@ -830,6 +925,26 @@ namespace FE
 #endif
 
 #if 201103L <= YY_CPLUSPLUS
+            basic_symbol(typename Base::kind_type t, std::vector<FE::AST::ExprNode*>*&& v, location_type&& l)
+                : Base(t), value(std::move(v)), location(std::move(l))
+            {}
+#else
+            basic_symbol(typename Base::kind_type t, const std::vector<FE::AST::ExprNode*>*& v, const location_type& l)
+                : Base(t), value(v), location(l)
+            {}
+#endif
+
+#if 201103L <= YY_CPLUSPLUS
+            basic_symbol(typename Base::kind_type t, std::vector<FE::AST::InitDecl*>*&& v, location_type&& l)
+                : Base(t), value(std::move(v)), location(std::move(l))
+            {}
+#else
+            basic_symbol(typename Base::kind_type t, const std::vector<FE::AST::InitDecl*>*& v, const location_type& l)
+                : Base(t), value(v), location(l)
+            {}
+#endif
+
+#if 201103L <= YY_CPLUSPLUS
             basic_symbol(typename Base::kind_type t, std::vector<FE::AST::ParamDeclarator*>*&& v, location_type&& l)
                 : Base(t), value(std::move(v)), location(std::move(l))
             {}
@@ -879,33 +994,61 @@ namespace FE
                 // Value type destructor.
                 switch (yykind)
                 {
-                    case symbol_kind::S_ASSIGN_EXPR:      // ASSIGN_EXPR
-                    case symbol_kind::S_EXPR:             // EXPR
-                    case symbol_kind::S_NOCOMMA_EXPR:     // NOCOMMA_EXPR
-                    case symbol_kind::S_LOGICAL_OR_EXPR:  // LOGICAL_OR_EXPR
+                    case symbol_kind::S_ARRAY_DIM_EXPR:    // ARRAY_DIM_EXPR
+                    case symbol_kind::S_EXPR:              // EXPR
+                    case symbol_kind::S_NOCOMMA_EXPR:      // NOCOMMA_EXPR
+                    case symbol_kind::S_LOGICAL_OR_EXPR:   // LOGICAL_OR_EXPR
+                    case symbol_kind::S_LOGICAL_AND_EXPR:  // LOGICAL_AND_EXPR
+                    case symbol_kind::S_EQUALITY_EXPR:     // EQUALITY_EXPR
+                    case symbol_kind::S_RELATIONAL_EXPR:   // RELATIONAL_EXPR
+                    case symbol_kind::S_ADDSUB_EXPR:       // ADDSUB_EXPR
+                    case symbol_kind::S_MULDIV_EXPR:       // MULDIV_EXPR
+                    case symbol_kind::S_UNARY_EXPR:        // UNARY_EXPR
+                    case symbol_kind::S_BASIC_EXPR:        // BASIC_EXPR
+                    case symbol_kind::S_FUNC_CALL_EXPR:    // FUNC_CALL_EXPR
+                    case symbol_kind::S_ASSIGN_EXPR:       // ASSIGN_EXPR
+                    case symbol_kind::S_LEFT_VAL_EXPR:     // LEFT_VAL_EXPR
+                    case symbol_kind::S_LITERAL_EXPR:      // LITERAL_EXPR
                         value.template destroy<FE::AST::ExprNode*>();
+                        break;
+
+                    case symbol_kind::S_INITIALIZER:  // INITIALIZER
+                        value.template destroy<FE::AST::InitDecl*>();
+                        break;
+
+                    case symbol_kind::S_UNARY_OP:  // UNARY_OP
+                        value.template destroy<FE::AST::Operator>();
+                        break;
+
+                    case symbol_kind::S_PARAM_DECLARATOR:  // PARAM_DECLARATOR
+                        value.template destroy<FE::AST::ParamDeclarator*>();
                         break;
 
                     case symbol_kind::S_PROGRAM:  // PROGRAM
                         value.template destroy<FE::AST::Root*>();
                         break;
 
-                    case symbol_kind::S_STMT:            // STMT
-                    case symbol_kind::S_CONTINUE_STMT:   // CONTINUE_STMT
-                    case symbol_kind::S_EXPR_STMT:       // EXPR_STMT
-                    case symbol_kind::S_VAR_DECL_STMT:   // VAR_DECL_STMT
-                    case symbol_kind::S_FUNC_BODY:       // FUNC_BODY
-                    case symbol_kind::S_FUNC_DECL_STMT:  // FUNC_DECL_STMT
-                    case symbol_kind::S_FOR_STMT:        // FOR_STMT
-                    case symbol_kind::S_IF_STMT:         // IF_STMT
+                    case symbol_kind::S_GLOBAL_DECL:    // GLOBAL_DECL
+                    case symbol_kind::S_STMT:           // STMT
+                    case symbol_kind::S_CONTINUE_STMT:  // CONTINUE_STMT
+                    case symbol_kind::S_EXPR_STMT:      // EXPR_STMT
+                    case symbol_kind::S_FUNC_BODY:      // FUNC_BODY
+                    case symbol_kind::S_FOR_STMT:       // FOR_STMT
+                    case symbol_kind::S_IF_STMT:        // IF_STMT
+                    case symbol_kind::S_WHILE_STMT:     // WHILE_STMT
+                    case symbol_kind::S_RETURN_STMT:    // RETURN_STMT
+                    case symbol_kind::S_BREAK_STMT:     // BREAK_STMT
+                    case symbol_kind::S_BLOCK_STMT:     // BLOCK_STMT
                         value.template destroy<FE::AST::StmtNode*>();
                         break;
 
-                    case symbol_kind::S_TYPE:  // TYPE
+                    case symbol_kind::S_TYPE:      // TYPE
+                    case symbol_kind::S_VAR_TYPE:  // VAR_TYPE
                         value.template destroy<FE::AST::Type*>();
                         break;
 
                     case symbol_kind::S_VAR_DECLARATION:  // VAR_DECLARATION
+                    case symbol_kind::S_LOCAL_VAR_DECL:   // LOCAL_VAR_DECL
                         value.template destroy<FE::AST::VarDeclaration*>();
                         break;
 
@@ -932,11 +1075,21 @@ namespace FE
                         value.template destroy<std::string>();
                         break;
 
+                    case symbol_kind::S_ARRAY_DIM_LIST:  // ARRAY_DIM_LIST
+                    case symbol_kind::S_EXPR_LIST:       // EXPR_LIST
+                        value.template destroy<std::vector<FE::AST::ExprNode*>*>();
+                        break;
+
+                    case symbol_kind::S_INITIALIZER_LIST:  // INITIALIZER_LIST
+                        value.template destroy<std::vector<FE::AST::InitDecl*>*>();
+                        break;
+
                     case symbol_kind::S_PARAM_DECLARATOR_LIST:  // PARAM_DECLARATOR_LIST
                         value.template destroy<std::vector<FE::AST::ParamDeclarator*>*>();
                         break;
 
-                    case symbol_kind::S_STMT_LIST:  // STMT_LIST
+                    case symbol_kind::S_GLOBAL_DECL_LIST:  // GLOBAL_DECL_LIST
+                    case symbol_kind::S_STMT_LIST:         // STMT_LIST
                         value.template destroy<std::vector<FE::AST::StmtNode*>*>();
                         break;
 
@@ -1031,55 +1184,34 @@ namespace FE
 #else
             symbol_type(int tok, const location_type& l) : super_type(token_kind_type(tok), l)
 #endif
-            {
-#if !defined _MSC_VER || defined __clang__
-                YY_ASSERT(tok == token::TOKEN_YYEOF || (token::TOKEN_YYerror <= tok && tok <= token::TOKEN_YYUNDEF) ||
-                          (token::TOKEN_INT <= tok && tok <= token::TOKEN_THEN));
-#endif
-            }
+            {}
 #if 201103L <= YY_CPLUSPLUS
             symbol_type(int tok, double v, location_type l)
                 : super_type(token_kind_type(tok), std::move(v), std::move(l))
 #else
             symbol_type(int tok, const double& v, const location_type& l) : super_type(token_kind_type(tok), v, l)
 #endif
-            {
-#if !defined _MSC_VER || defined __clang__
-                YY_ASSERT(tok == token::TOKEN_FLOAT_CONST);
-#endif
-            }
+            {}
 #if 201103L <= YY_CPLUSPLUS
             symbol_type(int tok, int v, location_type l) : super_type(token_kind_type(tok), std::move(v), std::move(l))
 #else
             symbol_type(int tok, const int& v, const location_type& l) : super_type(token_kind_type(tok), v, l)
 #endif
-            {
-#if !defined _MSC_VER || defined __clang__
-                YY_ASSERT(tok == token::TOKEN_INT_CONST);
-#endif
-            }
+            {}
 #if 201103L <= YY_CPLUSPLUS
             symbol_type(int tok, long long v, location_type l)
                 : super_type(token_kind_type(tok), std::move(v), std::move(l))
 #else
             symbol_type(int tok, const long long& v, const location_type& l) : super_type(token_kind_type(tok), v, l)
 #endif
-            {
-#if !defined _MSC_VER || defined __clang__
-                YY_ASSERT(tok == token::TOKEN_LL_CONST);
-#endif
-            }
+            {}
 #if 201103L <= YY_CPLUSPLUS
             symbol_type(int tok, std::string v, location_type l)
                 : super_type(token_kind_type(tok), std::move(v), std::move(l))
 #else
             symbol_type(int tok, const std::string& v, const location_type& l) : super_type(token_kind_type(tok), v, l)
 #endif
-            {
-#if !defined _MSC_VER || defined __clang__
-                YY_ASSERT((token::TOKEN_STR_CONST <= tok && tok <= token::TOKEN_IDENT));
-#endif
-            }
+            {}
         };
 
         /// Build a parser object.
@@ -1129,9 +1261,9 @@ namespace FE
 
         // Implementation of make_symbol for each token kind.
 #if 201103L <= YY_CPLUSPLUS
-        static symbol_type make_YYEOF(location_type l) { return symbol_type(token::TOKEN_YYEOF, std::move(l)); }
+        static symbol_type make_END(location_type l) { return symbol_type(token::TOKEN_END, std::move(l)); }
 #else
-        static symbol_type make_YYEOF(const location_type& l) { return symbol_type(token::TOKEN_YYEOF, l); }
+        static symbol_type make_END(const location_type& l) { return symbol_type(token::TOKEN_END, l); }
 #endif
 #if 201103L <= YY_CPLUSPLUS
         static symbol_type make_YYerror(location_type l) { return symbol_type(token::TOKEN_YYerror, std::move(l)); }
@@ -1391,11 +1523,6 @@ namespace FE
         static symbol_type make_RBRACE(const location_type& l) { return symbol_type(token::TOKEN_RBRACE, l); }
 #endif
 #if 201103L <= YY_CPLUSPLUS
-        static symbol_type make_END(location_type l) { return symbol_type(token::TOKEN_END, std::move(l)); }
-#else
-        static symbol_type make_END(const location_type& l) { return symbol_type(token::TOKEN_END, l); }
-#endif
-#if 201103L <= YY_CPLUSPLUS
         static symbol_type make_THEN(location_type l) { return symbol_type(token::TOKEN_THEN, std::move(l)); }
 #else
         static symbol_type make_THEN(const location_type& l) { return symbol_type(token::TOKEN_THEN, l); }
@@ -1428,7 +1555,7 @@ namespace FE
 #endif
 
         /// Stored state numbers (used for stacks).
-        typedef signed char state_type;
+        typedef unsigned char state_type;
 
         /// The arguments of the error message.
         int yy_syntax_error_arguments_(const context& yyctx, symbol_kind_type yyarg[], int yyargn) const;
@@ -1449,7 +1576,7 @@ namespace FE
         /// \param yyvalue   the value to check
         static bool yy_table_value_is_error_(int yyvalue) YY_NOEXCEPT;
 
-        static const signed char yypact_ninf_;
+        static const short       yypact_ninf_;
         static const signed char yytable_ninf_;
 
         /// Convert a scanner token kind \a t to a symbol kind.
@@ -1466,7 +1593,7 @@ namespace FE
         // Tables.
         // YYPACT[STATE-NUM] -- Index in YYTABLE of the portion describing
         // STATE-NUM.
-        static const signed char yypact_[];
+        static const short yypact_[];
 
         // YYDEFACT[STATE-NUM] -- Default reduction number in state STATE-NUM.
         // Performed when YYTABLE does not specify something else to do.  Zero
@@ -1474,17 +1601,17 @@ namespace FE
         static const signed char yydefact_[];
 
         // YYPGOTO[NTERM-NUM].
-        static const signed char yypgoto_[];
+        static const short yypgoto_[];
 
         // YYDEFGOTO[NTERM-NUM].
-        static const signed char yydefgoto_[];
+        static const unsigned char yydefgoto_[];
 
         // YYTABLE[YYPACT[STATE-NUM]] -- What to do in state STATE-NUM.  If
         // positive, shift that token.  If negative, reduce the rule whose
         // number is the opposite.  If YYTABLE_NINF, syntax error.
-        static const signed char yytable_[];
+        static const unsigned char yytable_[];
 
-        static const signed char yycheck_[];
+        static const short yycheck_[];
 
         // YYSTOS[STATE-NUM] -- The symbol kind of the accessing symbol of
         // state STATE-NUM.
@@ -1691,9 +1818,9 @@ namespace FE
         /// Constants.
         enum
         {
-            yylast_  = 58,  ///< Last index in yytable_.
-            yynnts_  = 20,  ///< Number of nonterminal symbols.
-            yyfinal_ = 21   ///< Termination state number.
+            yylast_  = 490,  ///< Last index in yytable_.
+            yynnts_  = 43,   ///< Number of nonterminal symbols.
+            yyfinal_ = 11    ///< Termination state number.
         };
 
         // User arguments.
@@ -2004,10 +2131,9 @@ namespace FE
             41,
             42,
             43,
-            44,
-            45};
+            44};
         // Last valid token kind.
-        const int code_max = 300;
+        const int code_max = 299;
 
         if (t <= 0)
             return symbol_kind::S_YYEOF;
@@ -2024,33 +2150,61 @@ namespace FE
     {
         switch (this->kind())
         {
-            case symbol_kind::S_ASSIGN_EXPR:      // ASSIGN_EXPR
-            case symbol_kind::S_EXPR:             // EXPR
-            case symbol_kind::S_NOCOMMA_EXPR:     // NOCOMMA_EXPR
-            case symbol_kind::S_LOGICAL_OR_EXPR:  // LOGICAL_OR_EXPR
+            case symbol_kind::S_ARRAY_DIM_EXPR:    // ARRAY_DIM_EXPR
+            case symbol_kind::S_EXPR:              // EXPR
+            case symbol_kind::S_NOCOMMA_EXPR:      // NOCOMMA_EXPR
+            case symbol_kind::S_LOGICAL_OR_EXPR:   // LOGICAL_OR_EXPR
+            case symbol_kind::S_LOGICAL_AND_EXPR:  // LOGICAL_AND_EXPR
+            case symbol_kind::S_EQUALITY_EXPR:     // EQUALITY_EXPR
+            case symbol_kind::S_RELATIONAL_EXPR:   // RELATIONAL_EXPR
+            case symbol_kind::S_ADDSUB_EXPR:       // ADDSUB_EXPR
+            case symbol_kind::S_MULDIV_EXPR:       // MULDIV_EXPR
+            case symbol_kind::S_UNARY_EXPR:        // UNARY_EXPR
+            case symbol_kind::S_BASIC_EXPR:        // BASIC_EXPR
+            case symbol_kind::S_FUNC_CALL_EXPR:    // FUNC_CALL_EXPR
+            case symbol_kind::S_ASSIGN_EXPR:       // ASSIGN_EXPR
+            case symbol_kind::S_LEFT_VAL_EXPR:     // LEFT_VAL_EXPR
+            case symbol_kind::S_LITERAL_EXPR:      // LITERAL_EXPR
                 value.copy<FE::AST::ExprNode*>(YY_MOVE(that.value));
+                break;
+
+            case symbol_kind::S_INITIALIZER:  // INITIALIZER
+                value.copy<FE::AST::InitDecl*>(YY_MOVE(that.value));
+                break;
+
+            case symbol_kind::S_UNARY_OP:  // UNARY_OP
+                value.copy<FE::AST::Operator>(YY_MOVE(that.value));
+                break;
+
+            case symbol_kind::S_PARAM_DECLARATOR:  // PARAM_DECLARATOR
+                value.copy<FE::AST::ParamDeclarator*>(YY_MOVE(that.value));
                 break;
 
             case symbol_kind::S_PROGRAM:  // PROGRAM
                 value.copy<FE::AST::Root*>(YY_MOVE(that.value));
                 break;
 
-            case symbol_kind::S_STMT:            // STMT
-            case symbol_kind::S_CONTINUE_STMT:   // CONTINUE_STMT
-            case symbol_kind::S_EXPR_STMT:       // EXPR_STMT
-            case symbol_kind::S_VAR_DECL_STMT:   // VAR_DECL_STMT
-            case symbol_kind::S_FUNC_BODY:       // FUNC_BODY
-            case symbol_kind::S_FUNC_DECL_STMT:  // FUNC_DECL_STMT
-            case symbol_kind::S_FOR_STMT:        // FOR_STMT
-            case symbol_kind::S_IF_STMT:         // IF_STMT
+            case symbol_kind::S_GLOBAL_DECL:    // GLOBAL_DECL
+            case symbol_kind::S_STMT:           // STMT
+            case symbol_kind::S_CONTINUE_STMT:  // CONTINUE_STMT
+            case symbol_kind::S_EXPR_STMT:      // EXPR_STMT
+            case symbol_kind::S_FUNC_BODY:      // FUNC_BODY
+            case symbol_kind::S_FOR_STMT:       // FOR_STMT
+            case symbol_kind::S_IF_STMT:        // IF_STMT
+            case symbol_kind::S_WHILE_STMT:     // WHILE_STMT
+            case symbol_kind::S_RETURN_STMT:    // RETURN_STMT
+            case symbol_kind::S_BREAK_STMT:     // BREAK_STMT
+            case symbol_kind::S_BLOCK_STMT:     // BLOCK_STMT
                 value.copy<FE::AST::StmtNode*>(YY_MOVE(that.value));
                 break;
 
-            case symbol_kind::S_TYPE:  // TYPE
+            case symbol_kind::S_TYPE:      // TYPE
+            case symbol_kind::S_VAR_TYPE:  // VAR_TYPE
                 value.copy<FE::AST::Type*>(YY_MOVE(that.value));
                 break;
 
             case symbol_kind::S_VAR_DECLARATION:  // VAR_DECLARATION
+            case symbol_kind::S_LOCAL_VAR_DECL:   // LOCAL_VAR_DECL
                 value.copy<FE::AST::VarDeclaration*>(YY_MOVE(that.value));
                 break;
 
@@ -2077,11 +2231,21 @@ namespace FE
                 value.copy<std::string>(YY_MOVE(that.value));
                 break;
 
+            case symbol_kind::S_ARRAY_DIM_LIST:  // ARRAY_DIM_LIST
+            case symbol_kind::S_EXPR_LIST:       // EXPR_LIST
+                value.copy<std::vector<FE::AST::ExprNode*>*>(YY_MOVE(that.value));
+                break;
+
+            case symbol_kind::S_INITIALIZER_LIST:  // INITIALIZER_LIST
+                value.copy<std::vector<FE::AST::InitDecl*>*>(YY_MOVE(that.value));
+                break;
+
             case symbol_kind::S_PARAM_DECLARATOR_LIST:  // PARAM_DECLARATOR_LIST
                 value.copy<std::vector<FE::AST::ParamDeclarator*>*>(YY_MOVE(that.value));
                 break;
 
-            case symbol_kind::S_STMT_LIST:  // STMT_LIST
+            case symbol_kind::S_GLOBAL_DECL_LIST:  // GLOBAL_DECL_LIST
+            case symbol_kind::S_STMT_LIST:         // STMT_LIST
                 value.copy<std::vector<FE::AST::StmtNode*>*>(YY_MOVE(that.value));
                 break;
 
@@ -2111,33 +2275,61 @@ namespace FE
         super_type::move(s);
         switch (this->kind())
         {
-            case symbol_kind::S_ASSIGN_EXPR:      // ASSIGN_EXPR
-            case symbol_kind::S_EXPR:             // EXPR
-            case symbol_kind::S_NOCOMMA_EXPR:     // NOCOMMA_EXPR
-            case symbol_kind::S_LOGICAL_OR_EXPR:  // LOGICAL_OR_EXPR
+            case symbol_kind::S_ARRAY_DIM_EXPR:    // ARRAY_DIM_EXPR
+            case symbol_kind::S_EXPR:              // EXPR
+            case symbol_kind::S_NOCOMMA_EXPR:      // NOCOMMA_EXPR
+            case symbol_kind::S_LOGICAL_OR_EXPR:   // LOGICAL_OR_EXPR
+            case symbol_kind::S_LOGICAL_AND_EXPR:  // LOGICAL_AND_EXPR
+            case symbol_kind::S_EQUALITY_EXPR:     // EQUALITY_EXPR
+            case symbol_kind::S_RELATIONAL_EXPR:   // RELATIONAL_EXPR
+            case symbol_kind::S_ADDSUB_EXPR:       // ADDSUB_EXPR
+            case symbol_kind::S_MULDIV_EXPR:       // MULDIV_EXPR
+            case symbol_kind::S_UNARY_EXPR:        // UNARY_EXPR
+            case symbol_kind::S_BASIC_EXPR:        // BASIC_EXPR
+            case symbol_kind::S_FUNC_CALL_EXPR:    // FUNC_CALL_EXPR
+            case symbol_kind::S_ASSIGN_EXPR:       // ASSIGN_EXPR
+            case symbol_kind::S_LEFT_VAL_EXPR:     // LEFT_VAL_EXPR
+            case symbol_kind::S_LITERAL_EXPR:      // LITERAL_EXPR
                 value.move<FE::AST::ExprNode*>(YY_MOVE(s.value));
+                break;
+
+            case symbol_kind::S_INITIALIZER:  // INITIALIZER
+                value.move<FE::AST::InitDecl*>(YY_MOVE(s.value));
+                break;
+
+            case symbol_kind::S_UNARY_OP:  // UNARY_OP
+                value.move<FE::AST::Operator>(YY_MOVE(s.value));
+                break;
+
+            case symbol_kind::S_PARAM_DECLARATOR:  // PARAM_DECLARATOR
+                value.move<FE::AST::ParamDeclarator*>(YY_MOVE(s.value));
                 break;
 
             case symbol_kind::S_PROGRAM:  // PROGRAM
                 value.move<FE::AST::Root*>(YY_MOVE(s.value));
                 break;
 
-            case symbol_kind::S_STMT:            // STMT
-            case symbol_kind::S_CONTINUE_STMT:   // CONTINUE_STMT
-            case symbol_kind::S_EXPR_STMT:       // EXPR_STMT
-            case symbol_kind::S_VAR_DECL_STMT:   // VAR_DECL_STMT
-            case symbol_kind::S_FUNC_BODY:       // FUNC_BODY
-            case symbol_kind::S_FUNC_DECL_STMT:  // FUNC_DECL_STMT
-            case symbol_kind::S_FOR_STMT:        // FOR_STMT
-            case symbol_kind::S_IF_STMT:         // IF_STMT
+            case symbol_kind::S_GLOBAL_DECL:    // GLOBAL_DECL
+            case symbol_kind::S_STMT:           // STMT
+            case symbol_kind::S_CONTINUE_STMT:  // CONTINUE_STMT
+            case symbol_kind::S_EXPR_STMT:      // EXPR_STMT
+            case symbol_kind::S_FUNC_BODY:      // FUNC_BODY
+            case symbol_kind::S_FOR_STMT:       // FOR_STMT
+            case symbol_kind::S_IF_STMT:        // IF_STMT
+            case symbol_kind::S_WHILE_STMT:     // WHILE_STMT
+            case symbol_kind::S_RETURN_STMT:    // RETURN_STMT
+            case symbol_kind::S_BREAK_STMT:     // BREAK_STMT
+            case symbol_kind::S_BLOCK_STMT:     // BLOCK_STMT
                 value.move<FE::AST::StmtNode*>(YY_MOVE(s.value));
                 break;
 
-            case symbol_kind::S_TYPE:  // TYPE
+            case symbol_kind::S_TYPE:      // TYPE
+            case symbol_kind::S_VAR_TYPE:  // VAR_TYPE
                 value.move<FE::AST::Type*>(YY_MOVE(s.value));
                 break;
 
             case symbol_kind::S_VAR_DECLARATION:  // VAR_DECLARATION
+            case symbol_kind::S_LOCAL_VAR_DECL:   // LOCAL_VAR_DECL
                 value.move<FE::AST::VarDeclaration*>(YY_MOVE(s.value));
                 break;
 
@@ -2164,11 +2356,21 @@ namespace FE
                 value.move<std::string>(YY_MOVE(s.value));
                 break;
 
+            case symbol_kind::S_ARRAY_DIM_LIST:  // ARRAY_DIM_LIST
+            case symbol_kind::S_EXPR_LIST:       // EXPR_LIST
+                value.move<std::vector<FE::AST::ExprNode*>*>(YY_MOVE(s.value));
+                break;
+
+            case symbol_kind::S_INITIALIZER_LIST:  // INITIALIZER_LIST
+                value.move<std::vector<FE::AST::InitDecl*>*>(YY_MOVE(s.value));
+                break;
+
             case symbol_kind::S_PARAM_DECLARATOR_LIST:  // PARAM_DECLARATOR_LIST
                 value.move<std::vector<FE::AST::ParamDeclarator*>*>(YY_MOVE(s.value));
                 break;
 
-            case symbol_kind::S_STMT_LIST:  // STMT_LIST
+            case symbol_kind::S_GLOBAL_DECL_LIST:  // GLOBAL_DECL_LIST
+            case symbol_kind::S_STMT_LIST:         // STMT_LIST
                 value.move<std::vector<FE::AST::StmtNode*>*>(YY_MOVE(s.value));
                 break;
 
@@ -2207,6 +2409,6 @@ namespace FE
 
 #line 4 "frontend/parser/yacc.y"
 }  // namespace FE
-#line 2572 "frontend/parser/yacc.h"
+#line 2780 "frontend/parser/yacc.h"
 
 #endif  // !YY_YY_FRONTEND_PARSER_YACC_H_INCLUDED

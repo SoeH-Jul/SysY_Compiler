@@ -1,10 +1,18 @@
+// // 在 #include 之前添加
+// #if defined(__x86_64__) || defined(_M_X64)
+// // x86 特定的代码
+// #elif defined(__aarch64__) || defined(_M_ARM64)
+// // ARM64 特定的代码或空实现
+// #else
+// #error "Unsupported architecture"
+// #endif
 #include <dynamic_bitset.h>
 #include <algorithm>
 #include <cstring>
 #include <cmath>
 
 #ifdef __GNUC__
-#include <x86intrin.h>
+//#include <x86intrin.h>
 #define CELE_ALIGNED(x) __attribute__((aligned(x)))
 #else
 #define CELE_ALIGNED(x) __declspec(align(x))
@@ -55,9 +63,9 @@ namespace Cele
         if (m_num_blocks > 0)
         {
 #if defined(__GNUC__) && !defined(__MINGW32__)
-            const size_t alignment = 64;
+            //const size_t alignment = 64;
             void*        ptr       = nullptr;
-            if (posix_memalign(&ptr, alignment, m_num_blocks * sizeof(block_type)) == 0)
+            if ((ptr = malloc(m_num_blocks * sizeof(block_type))) != nullptr)
             {
                 m_blocks = static_cast<block_type*>(ptr);
                 std::memset(m_blocks, 0, m_num_blocks * sizeof(block_type));
@@ -114,9 +122,9 @@ namespace Cele
         if (m_num_blocks > 0)
         {
 #if defined(__GNUC__) && !defined(__MINGW32__)
-            const size_t alignment = 64;
+            //const size_t alignment = 64;
             void*        ptr       = nullptr;
-            if (posix_memalign(&ptr, alignment, m_num_blocks * sizeof(block_type)) == 0)
+            if ((ptr = malloc(m_num_blocks * sizeof(block_type))) != nullptr)
                 m_blocks = static_cast<block_type*>(ptr);
             else
                 m_blocks = new block_type[m_num_blocks];
@@ -154,9 +162,9 @@ namespace Cele
                 if (m_num_blocks > 0)
                 {
 #if defined(__GNUC__) && !defined(__MINGW32__)
-                    const size_t alignment = 64;
+                    //const size_t alignment = 64;
                     void*        ptr       = nullptr;
-                    if (posix_memalign(&ptr, alignment, m_num_blocks * sizeof(block_type)) == 0)
+                    if ((ptr = malloc(m_num_blocks * sizeof(block_type))) != nullptr)
                         m_blocks = static_cast<block_type*>(ptr);
                     else
                         m_blocks = new block_type[m_num_blocks];
@@ -343,9 +351,9 @@ namespace Cele
             if (new_num_blocks > 0)
             {
 #if defined(__GNUC__) && !defined(__MINGW32__)
-                const size_t alignment = 64;
+                //const size_t alignment = 64;
                 void*        ptr       = nullptr;
-                if (posix_memalign(&ptr, alignment, new_num_blocks * sizeof(block_type)) == 0)
+                if ((ptr = malloc(new_num_blocks * sizeof(block_type))) != nullptr)
                 {
                     new_blocks = static_cast<block_type*>(ptr);
                     std::memset(new_blocks, 0, new_num_blocks * sizeof(block_type));

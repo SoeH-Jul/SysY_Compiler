@@ -46,7 +46,7 @@ OCTDIGIT        [0-7]
 LETTER          [A-Za-z_]
 IDENTIFIER      {LETTER}({LETTER}|{DIGIT})*
 DECIMAL_FLOAT   {DIGIT}+\.{DIGIT}*([eE][-+]?{DIGIT}+)?|\.{DIGIT}+([eE][-+]?{DIGIT}+)?|{DIGIT}+[eE][-+]?{DIGIT}+
-HEX_FLOAT       0[xX]({HEXDIGIT}+\.?{HEXDIGIT}*|\.[HEXDIGIT]+)[pP][-+]?{DIGIT}+
+HEX_FLOAT       0[xX]({HEXDIGIT}+\.?{HEXDIGIT}*|\.{HEXDIGIT}+)[pP][-+]?{DIGIT}+
 
 %x COMMENT
 
