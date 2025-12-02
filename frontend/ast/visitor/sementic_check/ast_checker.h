@@ -1,4 +1,3 @@
-      
 #ifndef __FRONTEND_AST_VISITOR_SEMENTIC_CHECK_AST_CHECKER_H__
 #define __FRONTEND_AST_VISITOR_SEMENTIC_CHECK_AST_CHECKER_H__
 
@@ -40,19 +39,19 @@ namespace FE::AST
     class ASTChecker : public Checker_t
     {
       private:
-        FE::Sym::SymTable                        symTable;//多层作用域符号表
-        std::map<FE::Sym::Entry*, VarAttr>       glbSymbols;//所有全局变量
-        std::map<FE::Sym::Entry*, FuncDeclStmt*> funcDecls;//所有函数声明
+        FE::Sym::SymTable                        symTable;
+        std::map<FE::Sym::Entry*, VarAttr>       glbSymbols;
+        std::map<FE::Sym::Entry*, FuncDeclStmt*> funcDecls;
 
-        bool mainExists;//检查是否有合法 int main() 函数
+        bool mainExists;
 
-        bool  funcHasReturn;//当前正在检查的函数返回类型（例如 int / void）
-        Type* curFuncRetType;//当前函数是否已经出现过 return（用于检查非 void 函数必须有返回等）
+        bool  funcHasReturn;
+        Type* curFuncRetType;
 
-        size_t loopDepth;//当前在第几层循环里（while / for），用来判断 break / continue 是否合法
+        size_t loopDepth;
 
       public:
-        std::vector<std::string> errors;//收集所有语义错误的字符串（而不是遇到一个就直接退出）
+        std::vector<std::string> errors;
 
         ASTChecker()
             : symTable(),
@@ -97,17 +96,6 @@ namespace FE::AST
       private:
         // Basic AST nodes
         bool visit(Root& node) override;
-//         reset 符号表（确保从干净状态开始）
-
-// 进入全局作用域
-
-// 遍历所有顶层的 Decl / Stmt（通常是函数声明和全局变量声明）
-
-// 最后检查：
-
-// 是否存在 int main()（mainExists）
-
-// 是否还有其它语义错误
 
         // Declaration nodes
         bool visit(Initializer& node) override;
@@ -151,5 +139,3 @@ namespace FE::AST
 }  // namespace FE::AST
 
 #endif  // __FRONTEND_AST_VISITOR_SEMENTIC_CHECK_AST_CHECKER_H__
-
-    

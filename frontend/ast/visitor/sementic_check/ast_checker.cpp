@@ -1,49 +1,17 @@
-      
 #include <frontend/ast/visitor/sementic_check/ast_checker.h>
 #include <debug.h>
 
 namespace FE::AST
 {
-
-   bool ASTChecker::visit(Root& node)
-{
-    bool ok = true;
-
-    // 1. 重置符号表（清空所有作用域、变量、函数）
-    symTable.reset();
-    funcDecls.clear();
-    glbSymbols.clear();
-    errors.clear();
-
-    mainExists = false;  // 标记 main 是否存在
-
-    // 2. 注册 SysY 的库函数
-    libFuncRegister();
-
-    // 3. 遍历所有顶层语句（函数声明、变量声明等）
-    auto* stmts = node.getStmts();
-    if (stmts)
+    bool ASTChecker::visit(Root& node)
     {
-        for (auto* stmt : *stmts)
-        {
-            if (!stmt) continue;
-            ok &= apply(*this, *stmt);
-        }
+        // TODO(Lab3-1): 实现根节点的语义检查
+        // 重置符号表，遍历所有顶层语句进行检查，确保存在main函数
+        (void)node;
+        TODO("Lab3-1: Implement Root node semantic checking");
     }
-
-    // 4. 检查是否有 main()
-    if (!mainExists)
-    {
-        errors.push_back("Error: Program must define a function named 'main'.");
-        ok = false;
-    }
-
-    return ok;
-}
-
 
     void ASTChecker::libFuncRegister()
-    //注册标准库函数，让语义分析器认识“内置函数”
     {
         // 示例实现：注册 SysY 标准库函数到 funcDecls 中
         // 这样在语义检查时可以识别并检查对库函数的调用
@@ -52,8 +20,6 @@ namespace FE::AST
         //      _sysy_starttime, _sysy_stoptime
         using SymEnt = FE::Sym::Entry;
 
-
-        //通过 Entry（符号表项）获取每个库函数的名字
         // int getint(), getch(), getarray(int a[]);
         static SymEnt* getint   = SymEnt::getEntry("getint");
         static SymEnt* getch    = SymEnt::getEntry("getch");
@@ -79,11 +45,7 @@ namespace FE::AST
         // void starttime(), stoptime();
         static SymEnt* _sysy_starttime = SymEnt::getEntry("_sysy_starttime");
         static SymEnt* _sysy_stoptime  = SymEnt::getEntry("_sysy_stoptime");
-        static SymEnt* starttime = SymEnt::getEntry("starttime");
-        static SymEnt* stoptime  = SymEnt::getEntry("stoptime");
 
-
-        //为每个库函数构造 FuncDeclStmt函数声明
         // int getint()
         funcDecls[getint] = new FuncDeclStmt(intType, getint, nullptr);
 
@@ -161,13 +123,5 @@ namespace FE::AST
         stoptime_param->attr.val.value.type = intType;
         stoptime_params->push_back(stoptime_param);
         funcDecls[_sysy_stoptime] = new FuncDeclStmt(voidType, _sysy_stoptime, stoptime_params);
-
-        // void starttime() - 无参数，在代码生成时会转换为 _sysy_starttime(__LINE__)
-        funcDecls[starttime] = new FuncDeclStmt(voidType, starttime, nullptr);
-
-        // void stoptime() - 无参数，在代码生成时会转换为 _sysy_stoptime(__LINE__)
-        funcDecls[stoptime] = new FuncDeclStmt(voidType, stoptime, nullptr);
     }
 }  // namespace FE::AST
-
-    
