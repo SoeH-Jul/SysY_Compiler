@@ -65,7 +65,6 @@ namespace FE
 
 #line 68 "frontend/parser/yacc.h"
 
-#include <cassert>
 #include <cstdlib>  // std::abort
 #include <iostream>
 #include <stdexcept>
@@ -109,11 +108,6 @@ namespace FE
 #define YY_CONSTEXPR
 #endif
 #include "location.hh"
-#include <typeinfo>
-#ifndef YY_ASSERT
-#include <cassert>
-#define YY_ASSERT assert
-#endif
 
 #ifndef YY_ATTRIBUTE_PURE
 #if defined __GNUC__ && 2 < __GNUC__ + (96 <= __GNUC_MINOR__)
@@ -198,7 +192,7 @@ namespace FE
 #line 5 "frontend/parser/yacc.y"
 namespace FE
 {
-#line 209 "frontend/parser/yacc.h"
+#line 204 "frontend/parser/yacc.h"
 
     /// A Bison parser.
     class YaccParser
@@ -222,13 +216,12 @@ namespace FE
             typedef value_type self_type;
 
             /// Empty construction.
-            value_type() YY_NOEXCEPT : yyraw_(), yytypeid_(YY_NULLPTR) {}
+            value_type() YY_NOEXCEPT : yyraw_() {}
 
             /// Construct and fill.
             template <typename T>
-            value_type(YY_RVREF(T) t) : yytypeid_(&typeid(T))
+            value_type(YY_RVREF(T) t)
             {
-                YY_ASSERT(sizeof(T) <= size);
                 new (yyas_<T>()) T(YY_MOVE(t));
             }
 
@@ -240,16 +233,13 @@ namespace FE
 #endif
 
             /// Destruction, allowed only if empty.
-            ~value_type() YY_NOEXCEPT { YY_ASSERT(!yytypeid_); }
+            ~value_type() YY_NOEXCEPT {}
 
 #if 201103L <= YY_CPLUSPLUS
             /// Instantiate a \a T in here from \a t.
             template <typename T, typename... U>
             T& emplace(U&&... u)
             {
-                YY_ASSERT(!yytypeid_);
-                YY_ASSERT(sizeof(T) <= size);
-                yytypeid_ = &typeid(T);
                 return *new (yyas_<T>()) T(std::forward<U>(u)...);
             }
 #else
@@ -257,9 +247,6 @@ namespace FE
             template <typename T>
             T& emplace()
             {
-                YY_ASSERT(!yytypeid_);
-                YY_ASSERT(sizeof(T) <= size);
-                yytypeid_ = &typeid(T);
                 return *new (yyas_<T>()) T();
             }
 
@@ -267,9 +254,6 @@ namespace FE
             template <typename T>
             T& emplace(const T& t)
             {
-                YY_ASSERT(!yytypeid_);
-                YY_ASSERT(sizeof(T) <= size);
-                yytypeid_ = &typeid(T);
                 return *new (yyas_<T>()) T(t);
             }
 #endif
@@ -294,9 +278,6 @@ namespace FE
             template <typename T>
             T& as() YY_NOEXCEPT
             {
-                YY_ASSERT(yytypeid_);
-                YY_ASSERT(*yytypeid_ == typeid(T));
-                YY_ASSERT(sizeof(T) <= size);
                 return *yyas_<T>();
             }
 
@@ -304,9 +285,6 @@ namespace FE
             template <typename T>
             const T& as() const YY_NOEXCEPT
             {
-                YY_ASSERT(yytypeid_);
-                YY_ASSERT(*yytypeid_ == typeid(T));
-                YY_ASSERT(sizeof(T) <= size);
                 return *yyas_<T>();
             }
 
@@ -321,8 +299,6 @@ namespace FE
             template <typename T>
             void swap(self_type& that) YY_NOEXCEPT
             {
-                YY_ASSERT(yytypeid_);
-                YY_ASSERT(*yytypeid_ == *that.yytypeid_);
                 std::swap(as<T>(), that.as<T>());
             }
 
@@ -363,7 +339,6 @@ namespace FE
             void destroy()
             {
                 as<T>().~T();
-                yytypeid_ = YY_NULLPTR;
             }
 
           private:
@@ -493,9 +468,6 @@ namespace FE
                 /// A buffer large enough to store any of the semantic values.
                 char yyraw_[size];
             };
-
-            /// Whether the content is built: if defined, the name of the stored type.
-            const std::type_info* yytypeid_;
         };
 
 #endif
@@ -1212,55 +1184,34 @@ namespace FE
 #else
             symbol_type(int tok, const location_type& l) : super_type(token_kind_type(tok), l)
 #endif
-            {
-#if !defined _MSC_VER || defined __clang__
-                YY_ASSERT(tok == token::TOKEN_END || (token::TOKEN_YYerror <= tok && tok <= token::TOKEN_YYUNDEF) ||
-                          (token::TOKEN_INT <= tok && tok <= token::TOKEN_THEN));
-#endif
-            }
+            {}
 #if 201103L <= YY_CPLUSPLUS
             symbol_type(int tok, double v, location_type l)
                 : super_type(token_kind_type(tok), std::move(v), std::move(l))
 #else
             symbol_type(int tok, const double& v, const location_type& l) : super_type(token_kind_type(tok), v, l)
 #endif
-            {
-#if !defined _MSC_VER || defined __clang__
-                YY_ASSERT(tok == token::TOKEN_FLOAT_CONST);
-#endif
-            }
+            {}
 #if 201103L <= YY_CPLUSPLUS
             symbol_type(int tok, int v, location_type l) : super_type(token_kind_type(tok), std::move(v), std::move(l))
 #else
             symbol_type(int tok, const int& v, const location_type& l) : super_type(token_kind_type(tok), v, l)
 #endif
-            {
-#if !defined _MSC_VER || defined __clang__
-                YY_ASSERT(tok == token::TOKEN_INT_CONST);
-#endif
-            }
+            {}
 #if 201103L <= YY_CPLUSPLUS
             symbol_type(int tok, long long v, location_type l)
                 : super_type(token_kind_type(tok), std::move(v), std::move(l))
 #else
             symbol_type(int tok, const long long& v, const location_type& l) : super_type(token_kind_type(tok), v, l)
 #endif
-            {
-#if !defined _MSC_VER || defined __clang__
-                YY_ASSERT(tok == token::TOKEN_LL_CONST);
-#endif
-            }
+            {}
 #if 201103L <= YY_CPLUSPLUS
             symbol_type(int tok, std::string v, location_type l)
                 : super_type(token_kind_type(tok), std::move(v), std::move(l))
 #else
             symbol_type(int tok, const std::string& v, const location_type& l) : super_type(token_kind_type(tok), v, l)
 #endif
-            {
-#if !defined _MSC_VER || defined __clang__
-                YY_ASSERT((token::TOKEN_STR_CONST <= tok && tok <= token::TOKEN_IDENT));
-#endif
-            }
+            {}
         };
 
         /// Build a parser object.
@@ -1867,7 +1818,7 @@ namespace FE
         /// Constants.
         enum
         {
-            yylast_  = 399,  ///< Last index in yytable_.
+            yylast_  = 490,  ///< Last index in yytable_.
             yynnts_  = 43,   ///< Number of nonterminal symbols.
             yyfinal_ = 11    ///< Termination state number.
         };
@@ -2458,6 +2409,6 @@ namespace FE
 
 #line 5 "frontend/parser/yacc.y"
 }  // namespace FE
-#line 2833 "frontend/parser/yacc.h"
+#line 2780 "frontend/parser/yacc.h"
 
 #endif  // !YY_YY_FRONTEND_PARSER_YACC_H_INCLUDED

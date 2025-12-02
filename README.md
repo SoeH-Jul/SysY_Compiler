@@ -52,8 +52,34 @@ make clean
 # 编译出的可执行文件位于./bin目录下，命名为compiler
 # 在项目根目录下执行下列命令
 ./bin/compiler -lexer -o "output_filename" [-O0] "input_filename" #词法分析
+
 ./bin/compiler -parser -o "output_filename" [-O0] "input_filename" #语法分析
+./bin/compiler -parser -o parser_simple_output.txt /Users/sinc/Desktop/NKU-Compiler2025-main/testcase/parser/simple.sy
+
+#语义分析
+./bin/compiler -parser -o parser_simple_output.txt /Users/sinc/Desktop/NKU-Compiler2025-main/testcase/parser/simple.sy
+./bin/compiler -parser -o dix_zero1_output.txt /Users/sinc/Desktop/NKU-Compiler2025-main/testcase/semant/div_zero1.sy
+
 ./bin/compiler -llvm -o "output_filename" [-O0|-O1|-O2|-O3] "input_filename" #中间代码生成
+./bin/compiler -llvm -o llvm_dix_zero1_output.txt /Users/sinc/Desktop/NKU-Compiler2025-main/testcase/semant/div_zero1.sy
+
+#默认优化（O0）
+spike pk ./bin/compiler -llvm -o llvm_div_zero1_output.txt -O0 \
+       /Users/sinc/Desktop/NKU-Compiler2025-main/testcase/semant/div_zero1.sy
+
+#轻度优化（O1）
+spike pk ./bin/compiler -llvm -o llvm_div_zero1_output.txt -O1 \
+       /Users/sinc/Desktop/NKU-Compiler2025-main/testcase/semant/div_zero1.sy
+
+#中等优化（O2）
+spike pk ./bin/compiler -llvm -o llvm_div_zero1_output.txt -O2 \
+       /Users/sinc/Desktop/NKU-Compiler2025-main/testcase/semant/div_zero1.sy
+
+#全优化（O3）
+spike pk ./bin/compiler -llvm -o llvm_div_zero1_output.txt -O3 \
+       /Users/sinc/Desktop/NKU-Compiler2025-main/testcase/semant/div_zero1.sy
+
+
 ./bin/compiler -S -o "output_filename" [-O0|-O1|-O2|-O3] "input_filename" #目标代码生成
 
 # 使用gdb调试编译器，以词法分析为例
@@ -73,6 +99,7 @@ python3 test.py --group [Basic|Advanced] --stage [llvm|riscv|arm] --opt [0|1|2]
 以测试中间代码生成的基础要求，选择优化级别0为例，测试命令为：
 
 ```python3 test.py --group Basic --stage llvm --opt 0```
+```python3 test.py --group Advanced --stage llvm --opt 0```
 
 ## Lab1. 词法分析
 
@@ -108,6 +135,17 @@ Makefile 中默认选项会默认根据 yacc.y, lexer.l 来更新实现文件（
 
 完成代码后，以-parser运行编译器，如果能正确输出parser测试用例中对应的语法树，即完成lab2。
 
+frontend/
+ ├── lexer/          ← 词法分析器：把源码分成 token
+ ├── parser/         ← 语法分析器：根据语法生成 AST
+ ├── symbol/         ← 符号表系统：管理变量、函数名
+ └── ast/            ← 抽象语法树 (AST)
+      ├── ast.h      ← 定义 AST 通用基类 Node
+      ├── stmt.h     ← 定义语句节点 (if, while, return 等)
+      ├── decl.h     ← 定义声明节点 (变量/函数声明)
+      ├── expr.h     ← 定义表达式节点 (a+b, f(x), 常量等)
+      └── visitor    ← 定义 Visitor 访问者模式
+
 ## Lab3-1. 语义分析
 
 需要阅读的代码：
@@ -120,6 +158,7 @@ Makefile 中默认选项会默认根据 yacc.y, lexer.l 来更新实现文件（
 - frontend/ast/visitor/sementic_check/ : 结合注释，完成语义检查器的功能。
 
 完成代码后，你的编译器应能对semant测试用例中的非法程序进行识别和报错；对于合法程序，以-parser运行编译器，应能打印出标记后的语法树。
+
 
 ## Lab3-2. 中间代码生成
 

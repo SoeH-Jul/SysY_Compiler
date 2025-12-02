@@ -21,6 +21,7 @@ namespace FE::AST
     class BinaryExpr;
     class CallExpr;
     class CommaExpr;
+
     using ExprTypeSet = TypeList<LeftValExpr, LiteralExpr, UnaryExpr, BinaryExpr, CallExpr, CommaExpr>;
 
     class ExprStmt;

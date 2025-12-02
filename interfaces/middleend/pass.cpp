@@ -2,7 +2,7 @@
 #include <middleend/module/ir_module.h>
 #include <middleend/module/ir_function.h>
 
-namespace ME
+namespace ME 
 {
     void FunctionPass::runOnModule(Module& module)
     {

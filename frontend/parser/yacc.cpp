@@ -35,7 +35,7 @@
 // private implementation details that can be changed or removed.
 
 // "%code top" blocks.
-#line 33 "frontend/parser/yacc.y"
+#line 32 "frontend/parser/yacc.y"
 
 #include <iostream>
 
@@ -971,7 +971,7 @@ namespace FE
                     switch (yyn)
                     {
                         case 2:  // PROGRAM: GLOBAL_DECL_LIST
-#line 182 "frontend/parser/yacc.y"
+#line 177 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::Root*>() =
                                 new Root(yystack_[0].value.as<std::vector<FE::AST::StmtNode*>*>());
@@ -981,7 +981,7 @@ namespace FE
                         break;
 
                         case 3:  // GLOBAL_DECL_LIST: GLOBAL_DECL
-#line 189 "frontend/parser/yacc.y"
+#line 184 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::StmtNode*>*>() = new std::vector<StmtNode*>();
                             if (yystack_[0].value.as<FE::AST::StmtNode*>())
@@ -992,7 +992,7 @@ namespace FE
                         break;
 
                         case 4:  // GLOBAL_DECL_LIST: GLOBAL_DECL_LIST GLOBAL_DECL
-#line 193 "frontend/parser/yacc.y"
+#line 188 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::StmtNode*>*>() =
                                 yystack_[1].value.as<std::vector<FE::AST::StmtNode*>*>();
@@ -1004,7 +1004,7 @@ namespace FE
                         break;
 
                         case 5:  // GLOBAL_DECL: TYPE IDENT LPAREN PARAM_DECLARATOR_LIST RPAREN FUNC_BODY
-#line 202 "frontend/parser/yacc.y"
+#line 197 "frontend/parser/yacc.y"
                         {
                             Entry* entry = Entry::getEntry(yystack_[4].value.as<std::string>());
                             yylhs.value.as<FE::AST::StmtNode*>() =
@@ -1019,7 +1019,7 @@ namespace FE
                         break;
 
                         case 6:  // GLOBAL_DECL: TYPE IDENT SEMICOLON
-#line 208 "frontend/parser/yacc.y"
+#line 203 "frontend/parser/yacc.y"
                         {
                             Entry*         entry   = Entry::getEntry(yystack_[1].value.as<std::string>());
                             ExprNode*      lval    = new LeftValExpr(entry,
@@ -1047,7 +1047,7 @@ namespace FE
                         break;
 
                         case 7:  // GLOBAL_DECL: TYPE IDENT ASSIGN NOCOMMA_EXPR SEMICOLON
-#line 221 "frontend/parser/yacc.y"
+#line 216 "frontend/parser/yacc.y"
                         {
                             Entry*         entry   = Entry::getEntry(yystack_[3].value.as<std::string>());
                             ExprNode*      lval    = new LeftValExpr(entry,
@@ -1078,7 +1078,7 @@ namespace FE
                         break;
 
                         case 8:  // GLOBAL_DECL: TYPE IDENT ARRAY_DIM_LIST SEMICOLON
-#line 235 "frontend/parser/yacc.y"
+#line 230 "frontend/parser/yacc.y"
                         {
                             Entry*         entry   = Entry::getEntry(yystack_[2].value.as<std::string>());
                             ExprNode*      lval    = new LeftValExpr(entry,
@@ -1107,7 +1107,7 @@ namespace FE
 
                         case 9:  // GLOBAL_DECL: TYPE IDENT ARRAY_DIM_LIST ASSIGN LBRACE INITIALIZER_LIST RBRACE
                                  // SEMICOLON
-#line 248 "frontend/parser/yacc.y"
+#line 243 "frontend/parser/yacc.y"
                         {
                             Entry*    entry = Entry::getEntry(yystack_[6].value.as<std::string>());
                             ExprNode* lval  = new LeftValExpr(entry,
@@ -1138,8 +1138,40 @@ namespace FE
 #line 1163 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 10:  // GLOBAL_DECL: TYPE IDENT COMMA VAR_DECLARATOR_LIST SEMICOLON
-#line 262 "frontend/parser/yacc.y"
+                        case 10:  // GLOBAL_DECL: TYPE IDENT ARRAY_DIM_LIST ASSIGN LBRACE RBRACE SEMICOLON
+#line 257 "frontend/parser/yacc.y"
+                        {
+                            Entry*         entry     = Entry::getEntry(yystack_[5].value.as<std::string>());
+                            ExprNode*      lval      = new LeftValExpr(entry,
+                                yystack_[4].value.as<std::vector<FE::AST::ExprNode*>*>(),
+                                static_cast<int>(yystack_[5].location.begin.line),
+                                static_cast<int>(yystack_[5].location.begin.column));
+                            auto           emptyList = new std::vector<InitDecl*>();
+                            InitDecl*      init      = new InitializerList(emptyList,
+                                static_cast<int>(yystack_[2].location.begin.line),
+                                static_cast<int>(yystack_[2].location.begin.column));
+                            VarDeclarator* varDecl   = new VarDeclarator(lval,
+                                init,
+                                static_cast<int>(yystack_[5].location.begin.line),
+                                static_cast<int>(yystack_[5].location.begin.column));
+
+                            std::vector<VarDeclarator*>* declList = new std::vector<VarDeclarator*>();
+                            declList->push_back(varDecl);
+
+                            VarDeclaration* decl = new VarDeclaration(yystack_[6].value.as<FE::AST::Type*>(),
+                                declList,
+                                false,
+                                static_cast<int>(yystack_[6].location.begin.line),
+                                static_cast<int>(yystack_[6].location.begin.column));
+                            yylhs.value.as<FE::AST::StmtNode*>() = new VarDeclStmt(decl,
+                                static_cast<int>(yystack_[6].location.begin.line),
+                                static_cast<int>(yystack_[6].location.begin.column));
+                        }
+#line 1181 "frontend/parser/yacc.cpp"
+                        break;
+
+                        case 11:  // GLOBAL_DECL: TYPE IDENT COMMA VAR_DECLARATOR_LIST SEMICOLON
+#line 272 "frontend/parser/yacc.y"
                         {
                             Entry*         entry     = Entry::getEntry(yystack_[3].value.as<std::string>());
                             ExprNode*      lval      = new LeftValExpr(entry,
@@ -1164,11 +1196,11 @@ namespace FE
                                 static_cast<int>(yystack_[4].location.begin.line),
                                 static_cast<int>(yystack_[4].location.begin.column));
                         }
-#line 1179 "frontend/parser/yacc.cpp"
+#line 1197 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 11:  // GLOBAL_DECL: TYPE IDENT ASSIGN NOCOMMA_EXPR COMMA VAR_DECLARATOR_LIST SEMICOLON
-#line 275 "frontend/parser/yacc.y"
+                        case 12:  // GLOBAL_DECL: TYPE IDENT ASSIGN NOCOMMA_EXPR COMMA VAR_DECLARATOR_LIST SEMICOLON
+#line 285 "frontend/parser/yacc.y"
                         {
                             Entry*         entry     = Entry::getEntry(yystack_[5].value.as<std::string>());
                             ExprNode*      lval      = new LeftValExpr(entry,
@@ -1195,11 +1227,11 @@ namespace FE
                                 static_cast<int>(yystack_[6].location.begin.line),
                                 static_cast<int>(yystack_[6].location.begin.column));
                         }
-#line 1195 "frontend/parser/yacc.cpp"
+#line 1213 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 12:  // GLOBAL_DECL: TYPE IDENT ARRAY_DIM_LIST COMMA VAR_DECLARATOR_LIST SEMICOLON
-#line 288 "frontend/parser/yacc.y"
+                        case 13:  // GLOBAL_DECL: TYPE IDENT ARRAY_DIM_LIST COMMA VAR_DECLARATOR_LIST SEMICOLON
+#line 298 "frontend/parser/yacc.y"
                         {
                             Entry*         entry     = Entry::getEntry(yystack_[4].value.as<std::string>());
                             ExprNode*      lval      = new LeftValExpr(entry,
@@ -1223,11 +1255,79 @@ namespace FE
                                 static_cast<int>(yystack_[5].location.begin.line),
                                 static_cast<int>(yystack_[5].location.begin.column));
                         }
-#line 1210 "frontend/parser/yacc.cpp"
+#line 1228 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 13:  // GLOBAL_DECL: CONST TYPE IDENT SEMICOLON
-#line 300 "frontend/parser/yacc.y"
+                        case 14:  // GLOBAL_DECL: TYPE IDENT ARRAY_DIM_LIST ASSIGN LBRACE INITIALIZER_LIST RBRACE COMMA
+                                  // VAR_DECLARATOR_LIST SEMICOLON
+#line 310 "frontend/parser/yacc.y"
+                        {
+                            Entry*    entry = Entry::getEntry(yystack_[8].value.as<std::string>());
+                            ExprNode* lval  = new LeftValExpr(entry,
+                                yystack_[7].value.as<std::vector<FE::AST::ExprNode*>*>(),
+                                static_cast<int>(yystack_[8].location.begin.line),
+                                static_cast<int>(yystack_[8].location.begin.column));
+                            InitDecl* init =
+                                new InitializerList(yystack_[4].value.as<std::vector<FE::AST::InitDecl*>*>(),
+                                    static_cast<int>(yystack_[5].location.begin.line),
+                                    static_cast<int>(yystack_[5].location.begin.column));
+                            VarDeclarator* firstDecl = new VarDeclarator(lval,
+                                init,
+                                static_cast<int>(yystack_[8].location.begin.line),
+                                static_cast<int>(yystack_[8].location.begin.column));
+
+                            // 注意：此处 VAR_DECLARATOR_LIST 是第 9 项，不是第 8 项！
+                            yystack_[1].value.as<std::vector<FE::AST::VarDeclarator*>*>()->insert(
+                                yystack_[1].value.as<std::vector<FE::AST::VarDeclarator*>*>()->begin(), firstDecl);
+
+                            VarDeclaration* decl = new VarDeclaration(yystack_[9].value.as<FE::AST::Type*>(),
+                                yystack_[1].value.as<std::vector<FE::AST::VarDeclarator*>*>(),
+                                false,
+                                static_cast<int>(yystack_[9].location.begin.line),
+                                static_cast<int>(yystack_[9].location.begin.column));
+                            yylhs.value.as<FE::AST::StmtNode*>() = new VarDeclStmt(decl,
+                                static_cast<int>(yystack_[9].location.begin.line),
+                                static_cast<int>(yystack_[9].location.begin.column));
+                        }
+#line 1245 "frontend/parser/yacc.cpp"
+                        break;
+
+                        case 15:  // GLOBAL_DECL: TYPE IDENT ARRAY_DIM_LIST ASSIGN LBRACE RBRACE COMMA
+                                  // VAR_DECLARATOR_LIST SEMICOLON
+#line 324 "frontend/parser/yacc.y"
+                        {
+                            Entry*         entry     = Entry::getEntry(yystack_[7].value.as<std::string>());
+                            ExprNode*      lval      = new LeftValExpr(entry,
+                                yystack_[6].value.as<std::vector<FE::AST::ExprNode*>*>(),
+                                static_cast<int>(yystack_[7].location.begin.line),
+                                static_cast<int>(yystack_[7].location.begin.column));
+                            auto           emptyList = new std::vector<InitDecl*>();
+                            InitDecl*      init      = new InitializerList(emptyList,
+                                static_cast<int>(yystack_[4].location.begin.line),
+                                static_cast<int>(yystack_[4].location.begin.column));
+                            VarDeclarator* firstDecl = new VarDeclarator(lval,
+                                init,
+                                static_cast<int>(yystack_[7].location.begin.line),
+                                static_cast<int>(yystack_[7].location.begin.column));
+
+                            // 注意：此处 VAR_DECLARATOR_LIST 是第 8 项
+                            yystack_[1].value.as<std::vector<FE::AST::VarDeclarator*>*>()->insert(
+                                yystack_[1].value.as<std::vector<FE::AST::VarDeclarator*>*>()->begin(), firstDecl);
+
+                            VarDeclaration* decl = new VarDeclaration(yystack_[8].value.as<FE::AST::Type*>(),
+                                yystack_[1].value.as<std::vector<FE::AST::VarDeclarator*>*>(),
+                                false,
+                                static_cast<int>(yystack_[8].location.begin.line),
+                                static_cast<int>(yystack_[8].location.begin.column));
+                            yylhs.value.as<FE::AST::StmtNode*>() = new VarDeclStmt(decl,
+                                static_cast<int>(yystack_[8].location.begin.line),
+                                static_cast<int>(yystack_[8].location.begin.column));
+                        }
+#line 1263 "frontend/parser/yacc.cpp"
+                        break;
+
+                        case 16:  // GLOBAL_DECL: CONST TYPE IDENT SEMICOLON
+#line 339 "frontend/parser/yacc.y"
                         {
                             Entry*         entry   = Entry::getEntry(yystack_[1].value.as<std::string>());
                             ExprNode*      lval    = new LeftValExpr(entry,
@@ -1251,11 +1351,11 @@ namespace FE
                                 static_cast<int>(yystack_[3].location.begin.line),
                                 static_cast<int>(yystack_[3].location.begin.column));
                         }
-#line 1226 "frontend/parser/yacc.cpp"
+#line 1279 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 14:  // GLOBAL_DECL: CONST TYPE IDENT ASSIGN NOCOMMA_EXPR SEMICOLON
-#line 312 "frontend/parser/yacc.y"
+                        case 17:  // GLOBAL_DECL: CONST TYPE IDENT ASSIGN NOCOMMA_EXPR SEMICOLON
+#line 351 "frontend/parser/yacc.y"
                         {
                             Entry*         entry   = Entry::getEntry(yystack_[3].value.as<std::string>());
                             ExprNode*      lval    = new LeftValExpr(entry,
@@ -1282,11 +1382,11 @@ namespace FE
                                 static_cast<int>(yystack_[5].location.begin.line),
                                 static_cast<int>(yystack_[5].location.begin.column));
                         }
-#line 1243 "frontend/parser/yacc.cpp"
+#line 1296 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 15:  // GLOBAL_DECL: CONST TYPE IDENT ARRAY_DIM_LIST SEMICOLON
-#line 325 "frontend/parser/yacc.y"
+                        case 18:  // GLOBAL_DECL: CONST TYPE IDENT ARRAY_DIM_LIST SEMICOLON
+#line 364 "frontend/parser/yacc.y"
                         {
                             Entry*         entry   = Entry::getEntry(yystack_[2].value.as<std::string>());
                             ExprNode*      lval    = new LeftValExpr(entry,
@@ -1310,12 +1410,12 @@ namespace FE
                                 static_cast<int>(yystack_[4].location.begin.line),
                                 static_cast<int>(yystack_[4].location.begin.column));
                         }
-#line 1259 "frontend/parser/yacc.cpp"
+#line 1312 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 16:  // GLOBAL_DECL: CONST TYPE IDENT ARRAY_DIM_LIST ASSIGN LBRACE INITIALIZER_LIST RBRACE
+                        case 19:  // GLOBAL_DECL: CONST TYPE IDENT ARRAY_DIM_LIST ASSIGN LBRACE INITIALIZER_LIST RBRACE
                                   // SEMICOLON
-#line 337 "frontend/parser/yacc.y"
+#line 376 "frontend/parser/yacc.y"
                         {
                             Entry*    entry = Entry::getEntry(yystack_[6].value.as<std::string>());
                             ExprNode* lval  = new LeftValExpr(entry,
@@ -1343,11 +1443,43 @@ namespace FE
                                 static_cast<int>(yystack_[8].location.begin.line),
                                 static_cast<int>(yystack_[8].location.begin.column));
                         }
-#line 1276 "frontend/parser/yacc.cpp"
+#line 1329 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 17:  // GLOBAL_DECL: CONST TYPE IDENT COMMA VAR_DECLARATOR_LIST SEMICOLON
-#line 350 "frontend/parser/yacc.y"
+                        case 20:  // GLOBAL_DECL: CONST TYPE IDENT ARRAY_DIM_LIST ASSIGN LBRACE RBRACE SEMICOLON
+#line 390 "frontend/parser/yacc.y"
+                        {
+                            Entry*         entry     = Entry::getEntry(yystack_[5].value.as<std::string>());
+                            ExprNode*      lval      = new LeftValExpr(entry,
+                                yystack_[4].value.as<std::vector<FE::AST::ExprNode*>*>(),
+                                static_cast<int>(yystack_[5].location.begin.line),
+                                static_cast<int>(yystack_[5].location.begin.column));
+                            auto           emptyList = new std::vector<InitDecl*>();
+                            InitDecl*      init      = new InitializerList(emptyList,
+                                static_cast<int>(yystack_[2].location.begin.line),
+                                static_cast<int>(yystack_[2].location.begin.column));
+                            VarDeclarator* varDecl   = new VarDeclarator(lval,
+                                init,
+                                static_cast<int>(yystack_[5].location.begin.line),
+                                static_cast<int>(yystack_[5].location.begin.column));
+
+                            std::vector<VarDeclarator*>* declList = new std::vector<VarDeclarator*>();
+                            declList->push_back(varDecl);
+
+                            VarDeclaration* decl = new VarDeclaration(yystack_[6].value.as<FE::AST::Type*>(),
+                                declList,
+                                true,
+                                static_cast<int>(yystack_[7].location.begin.line),
+                                static_cast<int>(yystack_[7].location.begin.column));
+                            yylhs.value.as<FE::AST::StmtNode*>() = new VarDeclStmt(decl,
+                                static_cast<int>(yystack_[7].location.begin.line),
+                                static_cast<int>(yystack_[7].location.begin.column));
+                        }
+#line 1347 "frontend/parser/yacc.cpp"
+                        break;
+
+                        case 21:  // GLOBAL_DECL: CONST TYPE IDENT COMMA VAR_DECLARATOR_LIST SEMICOLON
+#line 404 "frontend/parser/yacc.y"
                         {
                             Entry*         entry     = Entry::getEntry(yystack_[3].value.as<std::string>());
                             ExprNode*      lval      = new LeftValExpr(entry,
@@ -1371,30 +1503,62 @@ namespace FE
                                 static_cast<int>(yystack_[5].location.begin.line),
                                 static_cast<int>(yystack_[5].location.begin.column));
                         }
-#line 1291 "frontend/parser/yacc.cpp"
+#line 1362 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 18:  // GLOBAL_DECL: SLASH_COMMENT
-#line 362 "frontend/parser/yacc.y"
+                        case 22:  // GLOBAL_DECL: CONST TYPE IDENT ASSIGN NOCOMMA_EXPR COMMA VAR_DECLARATOR_LIST
+                                  // SEMICOLON
+#line 416 "frontend/parser/yacc.y"
+                        {
+                            Entry*         entry     = Entry::getEntry(yystack_[5].value.as<std::string>());
+                            ExprNode*      lval      = new LeftValExpr(entry,
+                                nullptr,
+                                static_cast<int>(yystack_[5].location.begin.line),
+                                static_cast<int>(yystack_[5].location.begin.column));
+                            InitDecl*      init      = new Initializer(yystack_[3].value.as<FE::AST::ExprNode*>(),
+                                static_cast<int>(yystack_[3].value.as<FE::AST::ExprNode*>()->line_num),
+                                static_cast<int>(yystack_[3].value.as<FE::AST::ExprNode*>()->col_num));
+                            VarDeclarator* firstDecl = new VarDeclarator(lval,
+                                init,
+                                static_cast<int>(yystack_[5].location.begin.line),
+                                static_cast<int>(yystack_[5].location.begin.column));
+
+                            yystack_[1].value.as<std::vector<FE::AST::VarDeclarator*>*>()->insert(
+                                yystack_[1].value.as<std::vector<FE::AST::VarDeclarator*>*>()->begin(), firstDecl);
+
+                            VarDeclaration* decl = new VarDeclaration(yystack_[6].value.as<FE::AST::Type*>(),
+                                yystack_[1].value.as<std::vector<FE::AST::VarDeclarator*>*>(),
+                                true,
+                                static_cast<int>(yystack_[7].location.begin.line),
+                                static_cast<int>(yystack_[7].location.begin.column));
+                            yylhs.value.as<FE::AST::StmtNode*>() = new VarDeclStmt(decl,
+                                static_cast<int>(yystack_[7].location.begin.line),
+                                static_cast<int>(yystack_[7].location.begin.column));
+                        }
+#line 1378 "frontend/parser/yacc.cpp"
+                        break;
+
+                        case 23:  // GLOBAL_DECL: SLASH_COMMENT
+#line 429 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = nullptr;
                         }
-#line 1297 "frontend/parser/yacc.cpp"
+#line 1384 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 19:  // STMT_LIST: STMT
-#line 366 "frontend/parser/yacc.y"
+                        case 24:  // STMT_LIST: STMT
+#line 433 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::StmtNode*>*>() = new std::vector<StmtNode*>();
                             if (yystack_[0].value.as<FE::AST::StmtNode*>())
                                 yylhs.value.as<std::vector<FE::AST::StmtNode*>*>()->push_back(
                                     yystack_[0].value.as<FE::AST::StmtNode*>());
                         }
-#line 1306 "frontend/parser/yacc.cpp"
+#line 1393 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 20:  // STMT_LIST: STMT_LIST STMT
-#line 370 "frontend/parser/yacc.y"
+                        case 25:  // STMT_LIST: STMT_LIST STMT
+#line 437 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::StmtNode*>*>() =
                                 yystack_[1].value.as<std::vector<FE::AST::StmtNode*>*>();
@@ -1402,123 +1566,123 @@ namespace FE
                                 yylhs.value.as<std::vector<FE::AST::StmtNode*>*>()->push_back(
                                     yystack_[0].value.as<FE::AST::StmtNode*>());
                         }
-#line 1315 "frontend/parser/yacc.cpp"
+#line 1402 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 21:  // STMT: EXPR_STMT
-#line 378 "frontend/parser/yacc.y"
+                        case 26:  // STMT: EXPR_STMT
+#line 445 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = yystack_[0].value.as<FE::AST::StmtNode*>();
                         }
-#line 1321 "frontend/parser/yacc.cpp"
+#line 1408 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 22:  // STMT: BLOCK_STMT
-#line 379 "frontend/parser/yacc.y"
+                        case 27:  // STMT: BLOCK_STMT
+#line 446 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = yystack_[0].value.as<FE::AST::StmtNode*>();
                         }
-#line 1327 "frontend/parser/yacc.cpp"
+#line 1414 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 23:  // STMT: RETURN_STMT
-#line 380 "frontend/parser/yacc.y"
+                        case 28:  // STMT: RETURN_STMT
+#line 447 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = yystack_[0].value.as<FE::AST::StmtNode*>();
                         }
-#line 1333 "frontend/parser/yacc.cpp"
+#line 1420 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 24:  // STMT: IF_STMT
-#line 381 "frontend/parser/yacc.y"
+                        case 29:  // STMT: IF_STMT
+#line 448 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = yystack_[0].value.as<FE::AST::StmtNode*>();
                         }
-#line 1339 "frontend/parser/yacc.cpp"
+#line 1426 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 25:  // STMT: WHILE_STMT
-#line 382 "frontend/parser/yacc.y"
+                        case 30:  // STMT: WHILE_STMT
+#line 449 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = yystack_[0].value.as<FE::AST::StmtNode*>();
                         }
-#line 1345 "frontend/parser/yacc.cpp"
+#line 1432 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 26:  // STMT: FOR_STMT
-#line 383 "frontend/parser/yacc.y"
+                        case 31:  // STMT: FOR_STMT
+#line 450 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = yystack_[0].value.as<FE::AST::StmtNode*>();
                         }
-#line 1351 "frontend/parser/yacc.cpp"
+#line 1438 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 27:  // STMT: BREAK_STMT
-#line 384 "frontend/parser/yacc.y"
+                        case 32:  // STMT: BREAK_STMT
+#line 451 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = yystack_[0].value.as<FE::AST::StmtNode*>();
                         }
-#line 1357 "frontend/parser/yacc.cpp"
+#line 1444 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 28:  // STMT: CONTINUE_STMT
-#line 385 "frontend/parser/yacc.y"
+                        case 33:  // STMT: CONTINUE_STMT
+#line 452 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = yystack_[0].value.as<FE::AST::StmtNode*>();
                         }
-#line 1363 "frontend/parser/yacc.cpp"
+#line 1450 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 29:  // STMT: SEMICOLON
-#line 386 "frontend/parser/yacc.y"
+                        case 34:  // STMT: SEMICOLON
+#line 453 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = nullptr;
                         }
-#line 1369 "frontend/parser/yacc.cpp"
+#line 1456 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 30:  // STMT: SLASH_COMMENT
-#line 387 "frontend/parser/yacc.y"
+                        case 35:  // STMT: SLASH_COMMENT
+#line 454 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = nullptr;
                         }
-#line 1375 "frontend/parser/yacc.cpp"
+#line 1462 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 31:  // STMT: LOCAL_VAR_DECL
-#line 390 "frontend/parser/yacc.y"
+                        case 36:  // STMT: LOCAL_VAR_DECL
+#line 457 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() =
                                 new VarDeclStmt(yystack_[0].value.as<FE::AST::VarDeclaration*>(),
                                     static_cast<int>(yystack_[0].location.begin.line),
                                     static_cast<int>(yystack_[0].location.begin.column));
                         }
-#line 1385 "frontend/parser/yacc.cpp"
+#line 1472 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 32:  // CONTINUE_STMT: CONTINUE SEMICOLON
-#line 398 "frontend/parser/yacc.y"
+                        case 37:  // CONTINUE_STMT: CONTINUE SEMICOLON
+#line 465 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() =
                                 new ContinueStmt(static_cast<int>(yystack_[1].location.begin.line),
                                     static_cast<int>(yystack_[1].location.begin.column));
                         }
-#line 1393 "frontend/parser/yacc.cpp"
+#line 1480 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 33:  // EXPR_STMT: EXPR SEMICOLON
-#line 404 "frontend/parser/yacc.y"
+                        case 38:  // EXPR_STMT: EXPR SEMICOLON
+#line 471 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() =
                                 new ExprStmt(yystack_[1].value.as<FE::AST::ExprNode*>(),
                                     static_cast<int>(yystack_[1].value.as<FE::AST::ExprNode*>()->line_num),
                                     static_cast<int>(yystack_[1].value.as<FE::AST::ExprNode*>()->col_num));
                         }
-#line 1401 "frontend/parser/yacc.cpp"
+#line 1488 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 34:  // VAR_DECLARATION: VAR_TYPE VAR_DECLARATOR_LIST
-#line 411 "frontend/parser/yacc.y"
+                        case 39:  // VAR_DECLARATION: VAR_TYPE VAR_DECLARATOR_LIST
+#line 478 "frontend/parser/yacc.y"
                         {  // 确保变量声明的优先级
                             yylhs.value.as<FE::AST::VarDeclaration*>() =
                                 new VarDeclaration(yystack_[1].value.as<FE::AST::Type*>(),
@@ -1527,11 +1691,11 @@ namespace FE
                                     static_cast<int>(yystack_[1].location.begin.line),
                                     static_cast<int>(yystack_[1].location.begin.column));
                         }
-#line 1409 "frontend/parser/yacc.cpp"
+#line 1496 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 35:  // VAR_DECLARATION: CONST VAR_TYPE VAR_DECLARATOR_LIST
-#line 414 "frontend/parser/yacc.y"
+                        case 40:  // VAR_DECLARATION: CONST VAR_TYPE VAR_DECLARATOR_LIST
+#line 481 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::VarDeclaration*>() =
                                 new VarDeclaration(yystack_[1].value.as<FE::AST::Type*>(),
@@ -1540,11 +1704,11 @@ namespace FE
                                     static_cast<int>(yystack_[2].location.begin.line),
                                     static_cast<int>(yystack_[2].location.begin.column));
                         }
-#line 1417 "frontend/parser/yacc.cpp"
+#line 1504 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 36:  // LOCAL_VAR_DECL: VAR_TYPE VAR_DECLARATOR_LIST SEMICOLON
-#line 424 "frontend/parser/yacc.y"
+                        case 41:  // LOCAL_VAR_DECL: VAR_TYPE VAR_DECLARATOR_LIST SEMICOLON
+#line 492 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::VarDeclaration*>() =
                                 new VarDeclaration(yystack_[2].value.as<FE::AST::Type*>(),
@@ -1553,11 +1717,11 @@ namespace FE
                                     static_cast<int>(yystack_[2].location.begin.line),
                                     static_cast<int>(yystack_[2].location.begin.column));
                         }
-#line 1427 "frontend/parser/yacc.cpp"
+#line 1514 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 37:  // LOCAL_VAR_DECL: CONST VAR_TYPE VAR_DECLARATOR_LIST SEMICOLON
-#line 430 "frontend/parser/yacc.y"
+                        case 42:  // LOCAL_VAR_DECL: CONST VAR_TYPE VAR_DECLARATOR_LIST SEMICOLON
+#line 498 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::VarDeclaration*>() =
                                 new VarDeclaration(yystack_[2].value.as<FE::AST::Type*>(),
@@ -1566,21 +1730,21 @@ namespace FE
                                     static_cast<int>(yystack_[3].location.begin.line),
                                     static_cast<int>(yystack_[3].location.begin.column));
                         }
-#line 1437 "frontend/parser/yacc.cpp"
+#line 1524 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 38:  // FUNC_BODY: LBRACE RBRACE
-#line 438 "frontend/parser/yacc.y"
+                        case 43:  // FUNC_BODY: LBRACE RBRACE
+#line 507 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = new BlockStmt(new std::vector<StmtNode*>(),
                                 static_cast<int>(yystack_[1].location.begin.line),
                                 static_cast<int>(yystack_[1].location.begin.column));
                         }
-#line 1445 "frontend/parser/yacc.cpp"
+#line 1532 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 39:  // FUNC_BODY: LBRACE STMT_LIST RBRACE
-#line 441 "frontend/parser/yacc.y"
+                        case 44:  // FUNC_BODY: LBRACE STMT_LIST RBRACE
+#line 510 "frontend/parser/yacc.y"
                         {
                             if (!yystack_[1].value.as<std::vector<FE::AST::StmtNode*>*>())
                                 yystack_[1].value.as<std::vector<FE::AST::StmtNode*>*>() = new std::vector<StmtNode*>();
@@ -1589,11 +1753,11 @@ namespace FE
                                     static_cast<int>(yystack_[2].location.begin.line),
                                     static_cast<int>(yystack_[2].location.begin.column));
                         }
-#line 1454 "frontend/parser/yacc.cpp"
+#line 1541 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 40:  // FOR_STMT: FOR LPAREN VAR_DECLARATION SEMICOLON EXPR SEMICOLON EXPR RPAREN STMT
-#line 448 "frontend/parser/yacc.y"
+                        case 45:  // FOR_STMT: FOR LPAREN VAR_DECLARATION SEMICOLON EXPR SEMICOLON EXPR RPAREN STMT
+#line 517 "frontend/parser/yacc.y"
                         {
                             VarDeclStmt* initStmt = new VarDeclStmt(yystack_[6].value.as<FE::AST::VarDeclaration*>(),
                                 static_cast<int>(yystack_[6].value.as<FE::AST::VarDeclaration*>()->line_num),
@@ -1605,11 +1769,11 @@ namespace FE
                                 static_cast<int>(yystack_[8].location.begin.line),
                                 static_cast<int>(yystack_[8].location.begin.column));
                         }
-#line 1463 "frontend/parser/yacc.cpp"
+#line 1550 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 41:  // FOR_STMT: FOR LPAREN EXPR SEMICOLON EXPR SEMICOLON EXPR RPAREN STMT
-#line 452 "frontend/parser/yacc.y"
+                        case 46:  // FOR_STMT: FOR LPAREN EXPR SEMICOLON EXPR SEMICOLON EXPR RPAREN STMT
+#line 521 "frontend/parser/yacc.y"
                         {
                             StmtNode* initStmt =
                                 (yystack_[6].value.as<FE::AST::ExprNode*>())
@@ -1624,11 +1788,11 @@ namespace FE
                                 static_cast<int>(yystack_[8].location.begin.line),
                                 static_cast<int>(yystack_[8].location.begin.column));
                         }
-#line 1472 "frontend/parser/yacc.cpp"
+#line 1559 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 42:  // IF_STMT: IF LPAREN EXPR RPAREN STMT
-#line 459 "frontend/parser/yacc.y"
+                        case 47:  // IF_STMT: IF LPAREN EXPR RPAREN STMT
+#line 528 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() =
                                 new IfStmt(yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -1637,11 +1801,11 @@ namespace FE
                                     static_cast<int>(yystack_[4].location.begin.line),
                                     static_cast<int>(yystack_[4].location.begin.column));
                         }
-#line 1480 "frontend/parser/yacc.cpp"
+#line 1567 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 43:  // IF_STMT: IF LPAREN EXPR RPAREN STMT ELSE STMT
-#line 462 "frontend/parser/yacc.y"
+                        case 48:  // IF_STMT: IF LPAREN EXPR RPAREN STMT ELSE STMT
+#line 531 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() =
                                 new IfStmt(yystack_[4].value.as<FE::AST::ExprNode*>(),
@@ -1650,11 +1814,11 @@ namespace FE
                                     static_cast<int>(yystack_[6].location.begin.line),
                                     static_cast<int>(yystack_[6].location.begin.column));
                         }
-#line 1488 "frontend/parser/yacc.cpp"
+#line 1575 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 44:  // WHILE_STMT: WHILE LPAREN EXPR RPAREN STMT
-#line 468 "frontend/parser/yacc.y"
+                        case 49:  // WHILE_STMT: WHILE LPAREN EXPR RPAREN STMT
+#line 537 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() =
                                 new WhileStmt(yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -1662,63 +1826,63 @@ namespace FE
                                     static_cast<int>(yystack_[4].location.begin.line),
                                     static_cast<int>(yystack_[4].location.begin.column));
                         }
-#line 1496 "frontend/parser/yacc.cpp"
+#line 1583 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 45:  // RETURN_STMT: RETURN SEMICOLON
-#line 474 "frontend/parser/yacc.y"
+                        case 50:  // RETURN_STMT: RETURN SEMICOLON
+#line 543 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = new ReturnStmt(nullptr,
                                 static_cast<int>(yystack_[1].location.begin.line),
                                 static_cast<int>(yystack_[1].location.begin.column));
                         }
-#line 1504 "frontend/parser/yacc.cpp"
+#line 1591 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 46:  // RETURN_STMT: RETURN EXPR SEMICOLON
-#line 477 "frontend/parser/yacc.y"
+                        case 51:  // RETURN_STMT: RETURN EXPR SEMICOLON
+#line 546 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() =
                                 new ReturnStmt(yystack_[1].value.as<FE::AST::ExprNode*>(),
                                     static_cast<int>(yystack_[2].location.begin.line),
                                     static_cast<int>(yystack_[2].location.begin.column));
                         }
-#line 1512 "frontend/parser/yacc.cpp"
+#line 1599 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 47:  // BREAK_STMT: BREAK SEMICOLON
-#line 483 "frontend/parser/yacc.y"
+                        case 52:  // BREAK_STMT: BREAK SEMICOLON
+#line 552 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() =
                                 new BreakStmt(static_cast<int>(yystack_[1].location.begin.line),
                                     static_cast<int>(yystack_[1].location.begin.column));
                         }
-#line 1520 "frontend/parser/yacc.cpp"
+#line 1607 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 48:  // BLOCK_STMT: LBRACE RBRACE
-#line 489 "frontend/parser/yacc.y"
+                        case 53:  // BLOCK_STMT: LBRACE RBRACE
+#line 558 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = new BlockStmt(new std::vector<StmtNode*>(),
                                 static_cast<int>(yystack_[1].location.begin.line),
                                 static_cast<int>(yystack_[1].location.begin.column));
                         }
-#line 1528 "frontend/parser/yacc.cpp"
+#line 1615 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 49:  // BLOCK_STMT: LBRACE STMT_LIST RBRACE
-#line 492 "frontend/parser/yacc.y"
+                        case 54:  // BLOCK_STMT: LBRACE STMT_LIST RBRACE
+#line 561 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() =
                                 new BlockStmt(yystack_[1].value.as<std::vector<FE::AST::StmtNode*>*>(),
                                     static_cast<int>(yystack_[2].location.begin.line),
                                     static_cast<int>(yystack_[2].location.begin.column));
                         }
-#line 1536 "frontend/parser/yacc.cpp"
+#line 1623 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 50:  // PARAM_DECLARATOR: TYPE IDENT
-#line 499 "frontend/parser/yacc.y"
+                        case 55:  // PARAM_DECLARATOR: TYPE IDENT
+#line 568 "frontend/parser/yacc.y"
                         {
                             Entry* entry = Entry::getEntry(yystack_[0].value.as<std::string>());
                             yylhs.value.as<FE::AST::ParamDeclarator*>() =
@@ -1728,11 +1892,11 @@ namespace FE
                                     static_cast<int>(yystack_[1].location.begin.line),
                                     static_cast<int>(yystack_[1].location.begin.column));
                         }
-#line 1545 "frontend/parser/yacc.cpp"
+#line 1632 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 51:  // PARAM_DECLARATOR: TYPE IDENT LBRACKET RBRACKET
-#line 503 "frontend/parser/yacc.y"
+                        case 56:  // PARAM_DECLARATOR: TYPE IDENT LBRACKET RBRACKET
+#line 572 "frontend/parser/yacc.y"
                         {
                             std::vector<ExprNode*>* dim = new std::vector<ExprNode*>();
                             dim->emplace_back(new LiteralExpr(-1,
@@ -1746,11 +1910,11 @@ namespace FE
                                     static_cast<int>(yystack_[3].location.begin.line),
                                     static_cast<int>(yystack_[3].location.begin.column));
                         }
-#line 1556 "frontend/parser/yacc.cpp"
+#line 1643 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 52:  // PARAM_DECLARATOR: TYPE IDENT LBRACKET INT_CONST RBRACKET
-#line 509 "frontend/parser/yacc.y"
+                        case 57:  // PARAM_DECLARATOR: TYPE IDENT LBRACKET INT_CONST RBRACKET
+#line 578 "frontend/parser/yacc.y"
                         {
                             std::vector<ExprNode*>* dim = new std::vector<ExprNode*>();
                             dim->emplace_back(new LiteralExpr(yystack_[1].value.as<int>(),
@@ -1764,17 +1928,21 @@ namespace FE
                                     static_cast<int>(yystack_[4].location.begin.line),
                                     static_cast<int>(yystack_[4].location.begin.column));
                         }
-#line 1567 "frontend/parser/yacc.cpp"
+#line 1654 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 53:  // PARAM_DECLARATOR: TYPE IDENT LBRACKET RBRACKET ARRAY_DIM_EXPR
-#line 515 "frontend/parser/yacc.y"
-                        {  // 多维数组参数（如 int a[][10]）
+                        case 58:  // PARAM_DECLARATOR: TYPE IDENT LBRACKET RBRACKET ARRAY_DIM_LIST
+#line 585 "frontend/parser/yacc.y"
+                        {
                             std::vector<ExprNode*>* dim = new std::vector<ExprNode*>();
+                            // 第一个空维度用 -1 表示
                             dim->emplace_back(new LiteralExpr(-1,
                                 static_cast<int>(yystack_[2].location.begin.line),
                                 static_cast<int>(yystack_[2].location.begin.column)));
-                            dim->emplace_back(yystack_[0].value.as<FE::AST::ExprNode*>());
+                            // 将后续的所有维度（ARRAY_DIM_LIST）添加到维度列表中
+                            dim->insert(dim->end(),
+                                yystack_[0].value.as<std::vector<FE::AST::ExprNode*>*>()->begin(),
+                                yystack_[0].value.as<std::vector<FE::AST::ExprNode*>*>()->end());
                             Entry* entry = Entry::getEntry(yystack_[3].value.as<std::string>());
                             yylhs.value.as<FE::AST::ParamDeclarator*>() =
                                 new ParamDeclarator(yystack_[4].value.as<FE::AST::Type*>(),
@@ -1783,71 +1951,71 @@ namespace FE
                                     static_cast<int>(yystack_[4].location.begin.line),
                                     static_cast<int>(yystack_[4].location.begin.column));
                         }
-#line 1579 "frontend/parser/yacc.cpp"
+#line 1668 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 54:  // PARAM_DECLARATOR_LIST: PARAM_DECLARATOR
-#line 526 "frontend/parser/yacc.y"
+                        case 59:  // PARAM_DECLARATOR_LIST: %empty
+#line 598 "frontend/parser/yacc.y"
+                        {
+                            yylhs.value.as<std::vector<FE::AST::ParamDeclarator*>*>() =
+                                new std::vector<ParamDeclarator*>();
+                        }
+#line 1676 "frontend/parser/yacc.cpp"
+                        break;
+
+                        case 60:  // PARAM_DECLARATOR_LIST: PARAM_DECLARATOR
+#line 601 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::ParamDeclarator*>*>() =
                                 new std::vector<ParamDeclarator*>();
                             yylhs.value.as<std::vector<FE::AST::ParamDeclarator*>*>()->push_back(
                                 yystack_[0].value.as<FE::AST::ParamDeclarator*>());
                         }
-#line 1588 "frontend/parser/yacc.cpp"
+#line 1685 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 55:  // PARAM_DECLARATOR_LIST: PARAM_DECLARATOR_LIST COMMA PARAM_DECLARATOR
-#line 530 "frontend/parser/yacc.y"
+                        case 61:  // PARAM_DECLARATOR_LIST: PARAM_DECLARATOR_LIST COMMA PARAM_DECLARATOR
+#line 605 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::ParamDeclarator*>*>() =
                                 yystack_[2].value.as<std::vector<FE::AST::ParamDeclarator*>*>();
                             yylhs.value.as<std::vector<FE::AST::ParamDeclarator*>*>()->push_back(
                                 yystack_[0].value.as<FE::AST::ParamDeclarator*>());
                         }
-#line 1597 "frontend/parser/yacc.cpp"
+#line 1694 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 56:  // PARAM_DECLARATOR_LIST: %empty
-#line 534 "frontend/parser/yacc.y"
-                        {
-                            yylhs.value.as<std::vector<FE::AST::ParamDeclarator*>*>() =
-                                new std::vector<ParamDeclarator*>();
-                        }
-#line 1605 "frontend/parser/yacc.cpp"
-                        break;
-
-                        case 57:  // ARRAY_DIM_EXPR: LBRACKET NOCOMMA_EXPR RBRACKET
-#line 541 "frontend/parser/yacc.y"
+                        case 62:  // ARRAY_DIM_EXPR: LBRACKET NOCOMMA_EXPR RBRACKET
+#line 614 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[1].value.as<FE::AST::ExprNode*>();
                         }
-#line 1613 "frontend/parser/yacc.cpp"
+#line 1702 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 58:  // ARRAY_DIM_LIST: ARRAY_DIM_EXPR
-#line 548 "frontend/parser/yacc.y"
+                        case 63:  // ARRAY_DIM_LIST: ARRAY_DIM_EXPR
+#line 621 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::ExprNode*>*>() = new std::vector<ExprNode*>();
                             yylhs.value.as<std::vector<FE::AST::ExprNode*>*>()->push_back(
                                 yystack_[0].value.as<FE::AST::ExprNode*>());
                         }
-#line 1622 "frontend/parser/yacc.cpp"
+#line 1711 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 59:  // ARRAY_DIM_LIST: ARRAY_DIM_LIST ARRAY_DIM_EXPR
-#line 552 "frontend/parser/yacc.y"
+                        case 64:  // ARRAY_DIM_LIST: ARRAY_DIM_LIST ARRAY_DIM_EXPR
+#line 625 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::ExprNode*>*>() =
                                 yystack_[1].value.as<std::vector<FE::AST::ExprNode*>*>();
                             yylhs.value.as<std::vector<FE::AST::ExprNode*>*>()->push_back(
                                 yystack_[0].value.as<FE::AST::ExprNode*>());
                         }
-#line 1631 "frontend/parser/yacc.cpp"
+#line 1720 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 60:  // VAR_DECLARATOR: IDENT
-#line 560 "frontend/parser/yacc.y"
+                        case 65:  // VAR_DECLARATOR: IDENT
+#line 633 "frontend/parser/yacc.y"
                         {  // 普通变量（无初始化）
                             Entry*    entry = Entry::getEntry(yystack_[0].value.as<std::string>());
                             ExprNode* lval  = new LeftValExpr(entry,
@@ -1859,11 +2027,11 @@ namespace FE
                                 static_cast<int>(yystack_[0].location.begin.line),
                                 static_cast<int>(yystack_[0].location.begin.column));
                         }
-#line 1641 "frontend/parser/yacc.cpp"
+#line 1730 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 61:  // VAR_DECLARATOR: IDENT ASSIGN NOCOMMA_EXPR
-#line 565 "frontend/parser/yacc.y"
+                        case 66:  // VAR_DECLARATOR: IDENT ASSIGN NOCOMMA_EXPR
+#line 638 "frontend/parser/yacc.y"
                         {  // 普通变量（带初始化）
                             Entry*    entry = Entry::getEntry(yystack_[2].value.as<std::string>());
                             ExprNode* lval  = new LeftValExpr(entry,
@@ -1878,11 +2046,11 @@ namespace FE
                                 static_cast<int>(yystack_[2].location.begin.line),
                                 static_cast<int>(yystack_[2].location.begin.column));
                         }
-#line 1652 "frontend/parser/yacc.cpp"
+#line 1741 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 62:  // VAR_DECLARATOR: IDENT ARRAY_DIM_LIST
-#line 571 "frontend/parser/yacc.y"
+                        case 67:  // VAR_DECLARATOR: IDENT ARRAY_DIM_LIST
+#line 644 "frontend/parser/yacc.y"
                         {  // 数组变量（无初始化）
                             Entry*    entry = Entry::getEntry(yystack_[1].value.as<std::string>());
                             ExprNode* lval  = new LeftValExpr(entry,
@@ -1894,18 +2062,17 @@ namespace FE
                                 static_cast<int>(yystack_[1].location.begin.line),
                                 static_cast<int>(yystack_[1].location.begin.column));
                         }
-#line 1662 "frontend/parser/yacc.cpp"
+#line 1751 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 63:  // VAR_DECLARATOR: IDENT ARRAY_DIM_LIST ASSIGN LBRACE INITIALIZER_LIST RBRACE
-#line 576 "frontend/parser/yacc.y"
+                        case 68:  // VAR_DECLARATOR: IDENT ARRAY_DIM_LIST ASSIGN LBRACE INITIALIZER_LIST RBRACE
+#line 649 "frontend/parser/yacc.y"
                         {  // 数组变量（带列表初始化）
                             Entry*    entry = Entry::getEntry(yystack_[5].value.as<std::string>());
                             ExprNode* lval  = new LeftValExpr(entry,
                                 yystack_[4].value.as<std::vector<FE::AST::ExprNode*>*>(),
                                 static_cast<int>(yystack_[5].location.begin.line),
                                 static_cast<int>(yystack_[5].location.begin.column));
-                            // 关键修改：将 INITIALIZER_LIST ($5) 包装成 InitializerList
                             InitDecl* init =
                                 new InitializerList(yystack_[1].value.as<std::vector<FE::AST::InitDecl*>*>(),
                                     static_cast<int>(yystack_[2].location.begin.line),
@@ -1915,123 +2082,143 @@ namespace FE
                                 static_cast<int>(yystack_[5].location.begin.line),
                                 static_cast<int>(yystack_[5].location.begin.column));
                         }
-#line 1674 "frontend/parser/yacc.cpp"
+#line 1762 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 64:  // VAR_DECLARATOR_LIST: VAR_DECLARATOR
-#line 586 "frontend/parser/yacc.y"
+                        case 69:  // VAR_DECLARATOR: IDENT ARRAY_DIM_LIST ASSIGN LBRACE RBRACE
+#line 656 "frontend/parser/yacc.y"
+                        {  // int a[5] = {};
+                            Entry*    entry     = Entry::getEntry(yystack_[4].value.as<std::string>());
+                            ExprNode* lval      = new LeftValExpr(entry,
+                                yystack_[3].value.as<std::vector<FE::AST::ExprNode*>*>(),
+                                static_cast<int>(yystack_[4].location.begin.line),
+                                static_cast<int>(yystack_[4].location.begin.column));
+                            auto      emptyList = new std::vector<InitDecl*>();
+                            InitDecl* init      = new InitializerList(emptyList,
+                                static_cast<int>(yystack_[1].location.begin.line),
+                                static_cast<int>(yystack_[1].location.begin.column));
+                            yylhs.value.as<FE::AST::VarDeclarator*>() = new VarDeclarator(lval,
+                                init,
+                                static_cast<int>(yystack_[4].location.begin.line),
+                                static_cast<int>(yystack_[4].location.begin.column));
+                        }
+#line 1774 "frontend/parser/yacc.cpp"
+                        break;
+
+                        case 70:  // VAR_DECLARATOR_LIST: VAR_DECLARATOR
+#line 666 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::VarDeclarator*>*>() = new std::vector<VarDeclarator*>();
                             yylhs.value.as<std::vector<FE::AST::VarDeclarator*>*>()->push_back(
                                 yystack_[0].value.as<FE::AST::VarDeclarator*>());
                         }
-#line 1683 "frontend/parser/yacc.cpp"
+#line 1783 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 65:  // VAR_DECLARATOR_LIST: VAR_DECLARATOR_LIST COMMA VAR_DECLARATOR
-#line 590 "frontend/parser/yacc.y"
+                        case 71:  // VAR_DECLARATOR_LIST: VAR_DECLARATOR_LIST COMMA VAR_DECLARATOR
+#line 670 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::VarDeclarator*>*>() =
                                 yystack_[2].value.as<std::vector<FE::AST::VarDeclarator*>*>();
                             yylhs.value.as<std::vector<FE::AST::VarDeclarator*>*>()->push_back(
                                 yystack_[0].value.as<FE::AST::VarDeclarator*>());
                         }
-#line 1692 "frontend/parser/yacc.cpp"
+#line 1792 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 66:  // INITIALIZER: NOCOMMA_EXPR
-#line 598 "frontend/parser/yacc.y"
+                        case 72:  // INITIALIZER: NOCOMMA_EXPR
+#line 678 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::InitDecl*>() =
                                 new Initializer(yystack_[0].value.as<FE::AST::ExprNode*>(),
                                     static_cast<int>(yystack_[0].value.as<FE::AST::ExprNode*>()->line_num),
                                     static_cast<int>(yystack_[0].value.as<FE::AST::ExprNode*>()->col_num));
                         }
-#line 1700 "frontend/parser/yacc.cpp"
+#line 1800 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 67:  // INITIALIZER: LBRACE INITIALIZER_LIST RBRACE
-#line 601 "frontend/parser/yacc.y"
+                        case 73:  // INITIALIZER: LBRACE INITIALIZER_LIST RBRACE
+#line 681 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::InitDecl*>() =
                                 new InitializerList(yystack_[1].value.as<std::vector<FE::AST::InitDecl*>*>(),
                                     static_cast<int>(yystack_[2].location.begin.line),
                                     static_cast<int>(yystack_[2].location.begin.column));
                         }
-#line 1708 "frontend/parser/yacc.cpp"
+#line 1808 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 68:  // INITIALIZER: LBRACE RBRACE
-#line 604 "frontend/parser/yacc.y"
+                        case 74:  // INITIALIZER: LBRACE RBRACE
+#line 684 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::InitDecl*>() = new InitializerList(new std::vector<InitDecl*>(),
                                 static_cast<int>(yystack_[1].location.begin.line),
                                 static_cast<int>(yystack_[1].location.begin.column));
                         }
-#line 1716 "frontend/parser/yacc.cpp"
+#line 1816 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 69:  // INITIALIZER_LIST: INITIALIZER
-#line 611 "frontend/parser/yacc.y"
+                        case 75:  // INITIALIZER_LIST: INITIALIZER
+#line 691 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::InitDecl*>*>() = new std::vector<InitDecl*>();
                             yylhs.value.as<std::vector<FE::AST::InitDecl*>*>()->push_back(
                                 yystack_[0].value.as<FE::AST::InitDecl*>());
                         }
-#line 1725 "frontend/parser/yacc.cpp"
+#line 1825 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 70:  // INITIALIZER_LIST: INITIALIZER_LIST COMMA INITIALIZER
-#line 615 "frontend/parser/yacc.y"
+                        case 76:  // INITIALIZER_LIST: INITIALIZER_LIST COMMA INITIALIZER
+#line 695 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::InitDecl*>*>() =
                                 yystack_[2].value.as<std::vector<FE::AST::InitDecl*>*>();
                             yylhs.value.as<std::vector<FE::AST::InitDecl*>*>()->push_back(
                                 yystack_[0].value.as<FE::AST::InitDecl*>());
                         }
-#line 1734 "frontend/parser/yacc.cpp"
+#line 1834 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 71:  // INITIALIZER_LIST: INITIALIZER_LIST COMMA
-#line 619 "frontend/parser/yacc.y"
+                        case 77:  // INITIALIZER_LIST: INITIALIZER_LIST COMMA
+#line 699 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::InitDecl*>*>() =
                                 yystack_[1].value.as<std::vector<FE::AST::InitDecl*>*>();
                         }
-#line 1742 "frontend/parser/yacc.cpp"
+#line 1842 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 72:  // EXPR_LIST: NOCOMMA_EXPR
-#line 626 "frontend/parser/yacc.y"
+                        case 78:  // EXPR_LIST: NOCOMMA_EXPR
+#line 706 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::ExprNode*>*>() = new std::vector<ExprNode*>();
                             yylhs.value.as<std::vector<FE::AST::ExprNode*>*>()->push_back(
                                 yystack_[0].value.as<FE::AST::ExprNode*>());
                         }
-#line 1751 "frontend/parser/yacc.cpp"
+#line 1851 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 73:  // EXPR_LIST: EXPR_LIST COMMA NOCOMMA_EXPR
-#line 630 "frontend/parser/yacc.y"
+                        case 79:  // EXPR_LIST: EXPR_LIST COMMA NOCOMMA_EXPR
+#line 710 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::ExprNode*>*>() =
                                 yystack_[2].value.as<std::vector<FE::AST::ExprNode*>*>();
                             yylhs.value.as<std::vector<FE::AST::ExprNode*>*>()->push_back(
                                 yystack_[0].value.as<FE::AST::ExprNode*>());
                         }
-#line 1760 "frontend/parser/yacc.cpp"
+#line 1860 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 74:  // EXPR: NOCOMMA_EXPR
-#line 638 "frontend/parser/yacc.y"
+                        case 80:  // EXPR: NOCOMMA_EXPR
+#line 718 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
-#line 1768 "frontend/parser/yacc.cpp"
+#line 1868 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 75:  // EXPR: EXPR COMMA NOCOMMA_EXPR
-#line 641 "frontend/parser/yacc.y"
+                        case 81:  // EXPR: EXPR COMMA NOCOMMA_EXPR
+#line 721 "frontend/parser/yacc.y"
                         {
                             if (yystack_[2].value.as<FE::AST::ExprNode*>()->isCommaExpr())
                             {
@@ -2049,35 +2236,35 @@ namespace FE
                                     static_cast<int>(yystack_[2].value.as<FE::AST::ExprNode*>()->col_num));
                             }
                         }
-#line 1785 "frontend/parser/yacc.cpp"
+#line 1885 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 76:  // NOCOMMA_EXPR: LOGICAL_OR_EXPR
-#line 656 "frontend/parser/yacc.y"
+                        case 82:  // NOCOMMA_EXPR: LOGICAL_OR_EXPR
+#line 736 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
-#line 1791 "frontend/parser/yacc.cpp"
+#line 1891 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 77:  // NOCOMMA_EXPR: ASSIGN_EXPR
-#line 657 "frontend/parser/yacc.y"
+                        case 83:  // NOCOMMA_EXPR: ASSIGN_EXPR
+#line 737 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
-#line 1797 "frontend/parser/yacc.cpp"
+#line 1897 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 78:  // LOGICAL_OR_EXPR: LOGICAL_AND_EXPR
-#line 662 "frontend/parser/yacc.y"
+                        case 84:  // LOGICAL_OR_EXPR: LOGICAL_AND_EXPR
+#line 742 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
-#line 1803 "frontend/parser/yacc.cpp"
+#line 1903 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 79:  // LOGICAL_OR_EXPR: LOGICAL_OR_EXPR OR LOGICAL_AND_EXPR
-#line 663 "frontend/parser/yacc.y"
+                        case 85:  // LOGICAL_OR_EXPR: LOGICAL_OR_EXPR OR LOGICAL_AND_EXPR
+#line 743 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::OR,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2085,19 +2272,19 @@ namespace FE
                                 static_cast<int>(yystack_[1].location.begin.line),
                                 static_cast<int>(yystack_[1].location.begin.column));
                         }
-#line 1811 "frontend/parser/yacc.cpp"
+#line 1911 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 80:  // LOGICAL_AND_EXPR: EQUALITY_EXPR
-#line 670 "frontend/parser/yacc.y"
+                        case 86:  // LOGICAL_AND_EXPR: EQUALITY_EXPR
+#line 750 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
-#line 1817 "frontend/parser/yacc.cpp"
+#line 1917 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 81:  // LOGICAL_AND_EXPR: LOGICAL_AND_EXPR AND EQUALITY_EXPR
-#line 671 "frontend/parser/yacc.y"
+                        case 87:  // LOGICAL_AND_EXPR: LOGICAL_AND_EXPR AND EQUALITY_EXPR
+#line 751 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::AND,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2105,19 +2292,19 @@ namespace FE
                                 static_cast<int>(yystack_[1].location.begin.line),
                                 static_cast<int>(yystack_[1].location.begin.column));
                         }
-#line 1825 "frontend/parser/yacc.cpp"
+#line 1925 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 82:  // EQUALITY_EXPR: RELATIONAL_EXPR
-#line 678 "frontend/parser/yacc.y"
+                        case 88:  // EQUALITY_EXPR: RELATIONAL_EXPR
+#line 758 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
-#line 1831 "frontend/parser/yacc.cpp"
+#line 1931 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 83:  // EQUALITY_EXPR: EQUALITY_EXPR EQ RELATIONAL_EXPR
-#line 679 "frontend/parser/yacc.y"
+                        case 89:  // EQUALITY_EXPR: EQUALITY_EXPR EQ RELATIONAL_EXPR
+#line 759 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::EQ,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2125,11 +2312,11 @@ namespace FE
                                 static_cast<int>(yystack_[1].location.begin.line),
                                 static_cast<int>(yystack_[1].location.begin.column));
                         }
-#line 1839 "frontend/parser/yacc.cpp"
+#line 1939 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 84:  // EQUALITY_EXPR: EQUALITY_EXPR NEQ RELATIONAL_EXPR
-#line 682 "frontend/parser/yacc.y"
+                        case 90:  // EQUALITY_EXPR: EQUALITY_EXPR NEQ RELATIONAL_EXPR
+#line 762 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::NEQ,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2137,19 +2324,19 @@ namespace FE
                                 static_cast<int>(yystack_[1].location.begin.line),
                                 static_cast<int>(yystack_[1].location.begin.column));
                         }
-#line 1847 "frontend/parser/yacc.cpp"
+#line 1947 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 85:  // RELATIONAL_EXPR: ADDSUB_EXPR
-#line 689 "frontend/parser/yacc.y"
+                        case 91:  // RELATIONAL_EXPR: ADDSUB_EXPR
+#line 769 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
-#line 1853 "frontend/parser/yacc.cpp"
+#line 1953 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 86:  // RELATIONAL_EXPR: RELATIONAL_EXPR LT ADDSUB_EXPR
-#line 690 "frontend/parser/yacc.y"
+                        case 92:  // RELATIONAL_EXPR: RELATIONAL_EXPR LT ADDSUB_EXPR
+#line 770 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::LT,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2157,11 +2344,11 @@ namespace FE
                                 static_cast<int>(yystack_[1].location.begin.line),
                                 static_cast<int>(yystack_[1].location.begin.column));
                         }
-#line 1861 "frontend/parser/yacc.cpp"
+#line 1961 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 87:  // RELATIONAL_EXPR: RELATIONAL_EXPR GT ADDSUB_EXPR
-#line 693 "frontend/parser/yacc.y"
+                        case 93:  // RELATIONAL_EXPR: RELATIONAL_EXPR GT ADDSUB_EXPR
+#line 773 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::GT,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2169,11 +2356,11 @@ namespace FE
                                 static_cast<int>(yystack_[1].location.begin.line),
                                 static_cast<int>(yystack_[1].location.begin.column));
                         }
-#line 1869 "frontend/parser/yacc.cpp"
+#line 1969 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 88:  // RELATIONAL_EXPR: RELATIONAL_EXPR LE ADDSUB_EXPR
-#line 696 "frontend/parser/yacc.y"
+                        case 94:  // RELATIONAL_EXPR: RELATIONAL_EXPR LE ADDSUB_EXPR
+#line 776 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::LE,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2181,11 +2368,11 @@ namespace FE
                                 static_cast<int>(yystack_[1].location.begin.line),
                                 static_cast<int>(yystack_[1].location.begin.column));
                         }
-#line 1877 "frontend/parser/yacc.cpp"
+#line 1977 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 89:  // RELATIONAL_EXPR: RELATIONAL_EXPR GE ADDSUB_EXPR
-#line 699 "frontend/parser/yacc.y"
+                        case 95:  // RELATIONAL_EXPR: RELATIONAL_EXPR GE ADDSUB_EXPR
+#line 779 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::GE,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2193,19 +2380,19 @@ namespace FE
                                 static_cast<int>(yystack_[1].location.begin.line),
                                 static_cast<int>(yystack_[1].location.begin.column));
                         }
-#line 1885 "frontend/parser/yacc.cpp"
+#line 1985 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 90:  // ADDSUB_EXPR: MULDIV_EXPR
-#line 706 "frontend/parser/yacc.y"
+                        case 96:  // ADDSUB_EXPR: MULDIV_EXPR
+#line 786 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
-#line 1891 "frontend/parser/yacc.cpp"
+#line 1991 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 91:  // ADDSUB_EXPR: ADDSUB_EXPR PLUS MULDIV_EXPR
-#line 707 "frontend/parser/yacc.y"
+                        case 97:  // ADDSUB_EXPR: ADDSUB_EXPR PLUS MULDIV_EXPR
+#line 787 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::ADD,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2213,11 +2400,11 @@ namespace FE
                                 static_cast<int>(yystack_[1].location.begin.line),
                                 static_cast<int>(yystack_[1].location.begin.column));
                         }
-#line 1899 "frontend/parser/yacc.cpp"
+#line 1999 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 92:  // ADDSUB_EXPR: ADDSUB_EXPR MINUS MULDIV_EXPR
-#line 710 "frontend/parser/yacc.y"
+                        case 98:  // ADDSUB_EXPR: ADDSUB_EXPR MINUS MULDIV_EXPR
+#line 790 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::SUB,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2225,19 +2412,19 @@ namespace FE
                                 static_cast<int>(yystack_[1].location.begin.line),
                                 static_cast<int>(yystack_[1].location.begin.column));
                         }
-#line 1907 "frontend/parser/yacc.cpp"
+#line 2007 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 93:  // MULDIV_EXPR: UNARY_EXPR
-#line 717 "frontend/parser/yacc.y"
+                        case 99:  // MULDIV_EXPR: UNARY_EXPR
+#line 797 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
-#line 1913 "frontend/parser/yacc.cpp"
+#line 2013 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 94:  // MULDIV_EXPR: MULDIV_EXPR STAR UNARY_EXPR
-#line 718 "frontend/parser/yacc.y"
+                        case 100:  // MULDIV_EXPR: MULDIV_EXPR STAR UNARY_EXPR
+#line 798 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::MUL,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2245,11 +2432,11 @@ namespace FE
                                 static_cast<int>(yystack_[1].location.begin.line),
                                 static_cast<int>(yystack_[1].location.begin.column));
                         }
-#line 1921 "frontend/parser/yacc.cpp"
+#line 2021 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 95:  // MULDIV_EXPR: MULDIV_EXPR SLASH UNARY_EXPR
-#line 721 "frontend/parser/yacc.y"
+                        case 101:  // MULDIV_EXPR: MULDIV_EXPR SLASH UNARY_EXPR
+#line 801 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::DIV,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2257,11 +2444,11 @@ namespace FE
                                 static_cast<int>(yystack_[1].location.begin.line),
                                 static_cast<int>(yystack_[1].location.begin.column));
                         }
-#line 1929 "frontend/parser/yacc.cpp"
+#line 2029 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 96:  // MULDIV_EXPR: MULDIV_EXPR MOD UNARY_EXPR
-#line 724 "frontend/parser/yacc.y"
+                        case 102:  // MULDIV_EXPR: MULDIV_EXPR MOD UNARY_EXPR
+#line 804 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::MOD,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2269,19 +2456,19 @@ namespace FE
                                 static_cast<int>(yystack_[1].location.begin.line),
                                 static_cast<int>(yystack_[1].location.begin.column));
                         }
-#line 1937 "frontend/parser/yacc.cpp"
+#line 2037 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 97:  // UNARY_EXPR: BASIC_EXPR
-#line 731 "frontend/parser/yacc.y"
+                        case 103:  // UNARY_EXPR: BASIC_EXPR
+#line 811 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
-#line 1943 "frontend/parser/yacc.cpp"
+#line 2043 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 98:  // UNARY_EXPR: UNARY_OP UNARY_EXPR
-#line 732 "frontend/parser/yacc.y"
+                        case 104:  // UNARY_EXPR: UNARY_OP UNARY_EXPR
+#line 812 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() =
                                 new UnaryExpr(yystack_[1].value.as<FE::AST::Operator>(),
@@ -2289,71 +2476,80 @@ namespace FE
                                     static_cast<int>(yystack_[0].value.as<FE::AST::ExprNode*>()->line_num),
                                     static_cast<int>(yystack_[0].value.as<FE::AST::ExprNode*>()->col_num));
                         }
-#line 1951 "frontend/parser/yacc.cpp"
+#line 2051 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 99:  // BASIC_EXPR: LITERAL_EXPR
-#line 739 "frontend/parser/yacc.y"
+                        case 105:  // BASIC_EXPR: LITERAL_EXPR
+#line 819 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
-#line 1957 "frontend/parser/yacc.cpp"
+#line 2057 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 100:  // BASIC_EXPR: LEFT_VAL_EXPR
-#line 740 "frontend/parser/yacc.y"
+                        case 106:  // BASIC_EXPR: LEFT_VAL_EXPR
+#line 820 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
-#line 1963 "frontend/parser/yacc.cpp"
+#line 2063 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 101:  // BASIC_EXPR: LPAREN EXPR RPAREN
-#line 741 "frontend/parser/yacc.y"
+                        case 107:  // BASIC_EXPR: LPAREN EXPR RPAREN
+#line 821 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[1].value.as<FE::AST::ExprNode*>();
                         }
-#line 1969 "frontend/parser/yacc.cpp"
+#line 2069 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 102:  // BASIC_EXPR: FUNC_CALL_EXPR
-#line 742 "frontend/parser/yacc.y"
+                        case 108:  // BASIC_EXPR: FUNC_CALL_EXPR
+#line 822 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
-#line 1975 "frontend/parser/yacc.cpp"
+#line 2075 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 103:  // FUNC_CALL_EXPR: IDENT LPAREN RPAREN
-#line 747 "frontend/parser/yacc.y"
-                        {  // 无参数函数调用
+                        case 109:  // FUNC_CALL_EXPR: IDENT LPAREN RPAREN
+#line 827 "frontend/parser/yacc.y"
+                        {
                             std::string funcName = yystack_[2].value.as<std::string>();
-                            if (funcName != "starttime" && funcName != "stoptime")
+                            Entry*      entry    = Entry::getEntry(funcName);
+
+                            if (funcName == "starttime" || funcName == "stoptime")
                             {
-                                Entry* entry                         = Entry::getEntry(funcName);
+                                // A. 也可以 new 一个专门的 BuiltinExpr 节点
+                                yylhs.value.as<FE::AST::ExprNode*>() = new CallExpr(entry,
+                                    nullptr,
+                                    static_cast<int>(yystack_[2].location.begin.line),
+                                    static_cast<int>(yystack_[2].location.begin.column));
+                            }
+                            else
+                            {
                                 yylhs.value.as<FE::AST::ExprNode*>() = new CallExpr(entry,
                                     nullptr,
                                     static_cast<int>(yystack_[2].location.begin.line),
                                     static_cast<int>(yystack_[2].location.begin.column));
                             }
                         }
-#line 1988 "frontend/parser/yacc.cpp"
+#line 2095 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 104:  // FUNC_CALL_EXPR: IDENT LPAREN EXPR_LIST RPAREN
-#line 755 "frontend/parser/yacc.y"
-                        {  // 有参数函数调用
+                        case 110:  // FUNC_CALL_EXPR: IDENT LPAREN EXPR_LIST RPAREN
+#line 842 "frontend/parser/yacc.y"
+                        {
                             Entry* entry                         = Entry::getEntry(yystack_[3].value.as<std::string>());
                             yylhs.value.as<FE::AST::ExprNode*>() = new CallExpr(entry,
                                 yystack_[1].value.as<std::vector<FE::AST::ExprNode*>*>(),
                                 static_cast<int>(yystack_[3].location.begin.line),
                                 static_cast<int>(yystack_[3].location.begin.column));
                         }
-#line 1997 "frontend/parser/yacc.cpp"
+#line 2106 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 105:  // ASSIGN_EXPR: LEFT_VAL_EXPR ASSIGN NOCOMMA_EXPR
-#line 762 "frontend/parser/yacc.y"
+                        case 111:  // ASSIGN_EXPR: LEFT_VAL_EXPR ASSIGN NOCOMMA_EXPR
+#line 854 "frontend/parser/yacc.y"
                         {  // 赋值表达式
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::ASSIGN,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2361,11 +2557,11 @@ namespace FE
                                 static_cast<int>(yystack_[1].location.begin.line),
                                 static_cast<int>(yystack_[1].location.begin.column));
                         }
-#line 2005 "frontend/parser/yacc.cpp"
+#line 2114 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 106:  // LEFT_VAL_EXPR: IDENT
-#line 769 "frontend/parser/yacc.y"
+                        case 112:  // LEFT_VAL_EXPR: IDENT
+#line 861 "frontend/parser/yacc.y"
                         {  // 普通变量（如 a）
                             Entry* entry                         = Entry::getEntry(yystack_[0].value.as<std::string>());
                             yylhs.value.as<FE::AST::ExprNode*>() = new LeftValExpr(entry,
@@ -2373,11 +2569,11 @@ namespace FE
                                 static_cast<int>(yystack_[0].location.begin.line),
                                 static_cast<int>(yystack_[0].location.begin.column));
                         }
-#line 2014 "frontend/parser/yacc.cpp"
+#line 2123 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 107:  // LEFT_VAL_EXPR: IDENT ARRAY_DIM_LIST
-#line 773 "frontend/parser/yacc.y"
+                        case 113:  // LEFT_VAL_EXPR: IDENT ARRAY_DIM_LIST
+#line 865 "frontend/parser/yacc.y"
                         {  // 数组访问（如 a[10][20]）
                             Entry* entry                         = Entry::getEntry(yystack_[1].value.as<std::string>());
                             yylhs.value.as<FE::AST::ExprNode*>() = new LeftValExpr(entry,
@@ -2385,105 +2581,105 @@ namespace FE
                                 static_cast<int>(yystack_[1].location.begin.line),
                                 static_cast<int>(yystack_[1].location.begin.column));
                         }
-#line 2023 "frontend/parser/yacc.cpp"
+#line 2132 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 108:  // LITERAL_EXPR: INT_CONST
-#line 781 "frontend/parser/yacc.y"
+                        case 114:  // LITERAL_EXPR: INT_CONST
+#line 873 "frontend/parser/yacc.y"
                         {  // int 常量
                             yylhs.value.as<FE::AST::ExprNode*>() = new LiteralExpr(yystack_[0].value.as<int>(),
                                 static_cast<int>(yystack_[0].location.begin.line),
                                 static_cast<int>(yystack_[0].location.begin.column));
                         }
-#line 2031 "frontend/parser/yacc.cpp"
+#line 2140 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 109:  // LITERAL_EXPR: LL_CONST
-#line 784 "frontend/parser/yacc.y"
+                        case 115:  // LITERAL_EXPR: LL_CONST
+#line 876 "frontend/parser/yacc.y"
                         {  // long long 常量
                             yylhs.value.as<FE::AST::ExprNode*>() = new LiteralExpr(yystack_[0].value.as<long long>(),
                                 static_cast<int>(yystack_[0].location.begin.line),
                                 static_cast<int>(yystack_[0].location.begin.column));
                         }
-#line 2039 "frontend/parser/yacc.cpp"
+#line 2148 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 110:  // LITERAL_EXPR: FLOAT_CONST
-#line 787 "frontend/parser/yacc.y"
+                        case 116:  // LITERAL_EXPR: FLOAT_CONST
+#line 879 "frontend/parser/yacc.y"
                         {  // float 常量（double 转 float）
                             yylhs.value.as<FE::AST::ExprNode*>() =
                                 new LiteralExpr(static_cast<float>(yystack_[0].value.as<double>()),
                                     static_cast<int>(yystack_[0].location.begin.line),
                                     static_cast<int>(yystack_[0].location.begin.column));
                         }
-#line 2047 "frontend/parser/yacc.cpp"
+#line 2156 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 111:  // TYPE: INT
-#line 794 "frontend/parser/yacc.y"
+                        case 117:  // TYPE: INT
+#line 886 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::Type*>() = TypeFactory::getBasicType(Type_t::INT);
                         }
-#line 2053 "frontend/parser/yacc.cpp"
+#line 2162 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 112:  // TYPE: FLOAT
-#line 795 "frontend/parser/yacc.y"
+                        case 118:  // TYPE: FLOAT
+#line 887 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::Type*>() = TypeFactory::getBasicType(Type_t::FLOAT);
                         }
-#line 2059 "frontend/parser/yacc.cpp"
+#line 2168 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 113:  // TYPE: VOID
-#line 796 "frontend/parser/yacc.y"
+                        case 119:  // TYPE: VOID
+#line 888 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::Type*>() = TypeFactory::getBasicType(Type_t::VOID);
                         }
-#line 2065 "frontend/parser/yacc.cpp"
+#line 2174 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 114:  // VAR_TYPE: INT
-#line 801 "frontend/parser/yacc.y"
+                        case 120:  // VAR_TYPE: INT
+#line 893 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::Type*>() = TypeFactory::getBasicType(Type_t::INT);
                         }
-#line 2071 "frontend/parser/yacc.cpp"
+#line 2180 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 115:  // VAR_TYPE: FLOAT
-#line 802 "frontend/parser/yacc.y"
+                        case 121:  // VAR_TYPE: FLOAT
+#line 894 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::Type*>() = TypeFactory::getBasicType(Type_t::FLOAT);
                         }
-#line 2077 "frontend/parser/yacc.cpp"
+#line 2186 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 116:  // UNARY_OP: PLUS
-#line 807 "frontend/parser/yacc.y"
+                        case 122:  // UNARY_OP: PLUS
+#line 899 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::Operator>() = Operator::ADD;
                         }
-#line 2083 "frontend/parser/yacc.cpp"
+#line 2192 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 117:  // UNARY_OP: MINUS
-#line 808 "frontend/parser/yacc.y"
+                        case 123:  // UNARY_OP: MINUS
+#line 900 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::Operator>() = Operator::SUB;
                         }
-#line 2089 "frontend/parser/yacc.cpp"
+#line 2198 "frontend/parser/yacc.cpp"
                         break;
 
-                        case 118:  // UNARY_OP: NOT
-#line 809 "frontend/parser/yacc.y"
+                        case 124:  // UNARY_OP: NOT
+#line 901 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::Operator>() = Operator::NOT;
                         }
-#line 2095 "frontend/parser/yacc.cpp"
+#line 2204 "frontend/parser/yacc.cpp"
                         break;
 
-#line 2099 "frontend/parser/yacc.cpp"
+#line 2208 "frontend/parser/yacc.cpp"
 
                         default: break;
                     }
@@ -2793,240 +2989,254 @@ namespace FE
         return yyres;
     }
 
-    const short YaccParser ::yypact_ninf_ = -138;
+    const short YaccParser ::yypact_ninf_ = -142;
 
     const signed char YaccParser ::yytable_ninf_ = -1;
 
-    const short YaccParser ::yypact_[] = {109,
-        -138,
-        -138,
-        -138,
-        -138,
-        89,
-        4,
-        109,
-        -138,
-        16,
-        20,
-        -138,
-        -138,
-        68,
+    const short YaccParser ::yypact_[] = {87,
+        -142,
+        -142,
+        -142,
+        -142,
+        108,
+        14,
+        87,
+        -142,
+        17,
+        42,
+        -142,
+        -142,
+        -8,
         -3,
-        143,
-        -138,
-        31,
-        89,
-        143,
-        -138,
+        439,
+        -142,
+        45,
+        108,
+        439,
+        -142,
+        41,
+        439,
+        -142,
+        45,
+        -5,
+        -142,
+        -142,
+        -142,
+        -23,
+        -142,
+        -142,
+        -142,
+        439,
+        109,
+        29,
+        38,
+        133,
+        74,
+        165,
+        127,
+        -142,
+        -142,
+        -142,
+        -142,
+        47,
+        -142,
+        439,
+        3,
+        -142,
+        153,
+        -142,
+        95,
+        81,
+        55,
+        58,
+        -142,
+        45,
+        -142,
+        155,
+        157,
+        70,
+        -142,
+        390,
+        76,
+        128,
+        -142,
+        -142,
+        45,
+        439,
+        439,
+        439,
+        439,
+        439,
+        439,
+        439,
+        439,
+        439,
+        439,
+        439,
+        439,
+        439,
+        439,
+        -142,
+        -142,
+        439,
+        24,
+        -142,
+        45,
+        108,
+        85,
+        101,
+        -142,
+        18,
+        183,
+        -142,
+        45,
+        -142,
+        289,
+        -142,
+        131,
+        -142,
+        439,
+        -142,
+        185,
+        38,
+        133,
+        74,
+        74,
+        165,
+        165,
+        165,
+        165,
+        127,
+        127,
+        -142,
+        -142,
+        -142,
+        -142,
+        -142,
+        112,
+        -142,
+        -142,
+        120,
+        -142,
+        5,
+        311,
+        187,
+        -142,
+        12,
+        -142,
+        -142,
+        189,
+        137,
+        30,
+        439,
+        -142,
+        -142,
+        -142,
+        333,
+        -142,
+        -142,
+        -142,
+        126,
+        145,
+        169,
+        141,
+        173,
+        432,
+        191,
+        -142,
+        195,
+        -142,
+        231,
+        -142,
+        -142,
+        -142,
+        -142,
+        -142,
+        -142,
+        -142,
+        -142,
+        -142,
+        -142,
+        192,
+        45,
+        140,
+        76,
+        -142,
+        33,
+        -142,
+        45,
+        79,
+        219,
+        -142,
+        -142,
+        180,
+        -142,
+        -142,
+        49,
+        439,
+        411,
+        439,
+        -142,
+        -142,
+        -142,
+        221,
+        45,
+        -142,
+        267,
+        -142,
+        -142,
+        -142,
+        223,
+        -142,
+        76,
+        -142,
+        225,
+        -142,
+        -142,
+        45,
+        -142,
+        -142,
+        132,
+        191,
+        196,
+        227,
+        45,
+        135,
+        -142,
+        259,
+        -142,
+        -142,
+        -142,
+        263,
+        369,
+        45,
+        439,
+        439,
+        190,
+        369,
+        -142,
+        -142,
+        229,
+        190,
+        270,
+        281,
+        -142,
+        369,
+        439,
+        439,
+        -142,
         139,
         143,
-        -138,
-        31,
-        -9,
-        -138,
-        -138,
-        -138,
-        118,
-        -138,
-        -138,
-        -138,
-        143,
-        46,
-        2,
-        -17,
-        63,
-        94,
-        111,
-        125,
-        -138,
-        -138,
-        -138,
-        -138,
-        23,
-        -138,
-        143,
-        -10,
-        -138,
-        107,
-        -138,
-        8,
-        54,
-        14,
-        24,
-        -138,
-        31,
-        -138,
-        42,
-        137,
-        45,
-        -138,
-        93,
-        69,
-        157,
-        -138,
-        -138,
-        31,
-        143,
-        143,
-        143,
-        143,
-        143,
-        143,
-        143,
-        143,
-        143,
-        143,
-        143,
-        143,
-        143,
-        143,
-        -138,
-        -138,
-        143,
-        -1,
-        -138,
-        31,
-        89,
-        61,
-        73,
-        -138,
-        72,
-        152,
-        -138,
-        -138,
-        72,
-        -138,
-        169,
-        -138,
-        143,
-        -138,
-        206,
-        -17,
-        63,
-        94,
-        94,
-        111,
-        111,
-        111,
-        111,
-        125,
-        125,
-        -138,
-        -138,
-        -138,
-        -138,
-        -138,
-        85,
-        -138,
-        -138,
-        182,
-        -138,
-        7,
-        19,
-        -138,
-        -24,
-        -138,
-        -138,
-        27,
-        143,
-        -138,
-        -138,
-        -138,
-        72,
-        -138,
-        -138,
-        -138,
-        92,
-        119,
-        131,
-        144,
-        167,
-        132,
-        234,
-        -138,
-        218,
-        -138,
-        254,
-        -138,
-        -138,
-        -138,
-        -138,
-        -138,
-        -138,
-        -138,
-        -138,
-        -138,
-        -138,
-        210,
-        31,
-        178,
-        69,
-        -138,
-        28,
-        72,
-        179,
-        194,
-        -138,
-        30,
-        143,
-        347,
-        143,
-        -138,
-        -138,
-        -138,
-        212,
-        31,
-        -138,
-        290,
-        -138,
-        -138,
-        -138,
-        214,
-        -138,
-        -138,
-        -138,
-        -138,
-        -138,
-        -138,
-        -138,
-        170,
-        234,
-        196,
-        242,
-        31,
-        173,
-        -138,
-        244,
-        -138,
-        -138,
-        326,
-        31,
-        143,
-        143,
-        202,
-        326,
-        -138,
-        238,
-        202,
-        246,
-        248,
-        -138,
-        326,
-        143,
-        143,
-        -138,
-        174,
-        177,
-        326,
-        326,
-        -138,
-        -138};
+        369,
+        369,
+        -142,
+        -142};
 
     const signed char YaccParser ::yydefact_[] = {0,
-        18,
-        111,
-        112,
-        113,
+        23,
+        117,
+        118,
+        119,
         0,
         0,
         2,
@@ -3040,55 +3250,55 @@ namespace FE
         0,
         6,
         0,
-        56,
+        59,
         0,
-        58,
-        0,
-        0,
-        13,
+        63,
         0,
         0,
-        108,
-        109,
-        110,
-        106,
+        16,
+        0,
+        0,
+        114,
+        115,
         116,
-        117,
-        118,
+        112,
+        122,
+        123,
+        124,
         0,
         0,
-        76,
-        78,
-        80,
         82,
-        85,
-        90,
-        93,
-        97,
-        102,
-        77,
-        100,
+        84,
+        86,
+        88,
+        91,
+        96,
         99,
+        103,
+        108,
+        83,
+        106,
+        105,
+        0,
+        65,
+        70,
         0,
         60,
-        64,
-        0,
-        54,
         0,
         0,
         0,
         0,
         8,
         0,
-        59,
+        64,
         0,
         0,
         0,
-        15,
+        18,
         0,
-        107,
+        113,
         0,
-        74,
+        80,
         7,
         0,
         0,
@@ -3105,219 +3315,233 @@ namespace FE
         0,
         0,
         0,
-        98,
-        100,
+        104,
+        106,
         0,
+        67,
+        11,
+        0,
+        0,
+        0,
+        55,
         62,
-        10,
         0,
         0,
-        0,
-        50,
-        57,
-        0,
-        0,
-        14,
         17,
         0,
-        103,
+        21,
         0,
-        72,
+        109,
         0,
-        101,
+        78,
         0,
-        79,
-        81,
-        83,
-        84,
-        86,
+        107,
+        0,
+        85,
         87,
-        88,
         89,
-        91,
+        90,
         92,
+        93,
         94,
         95,
-        96,
-        105,
-        61,
+        97,
+        98,
+        100,
+        101,
+        102,
+        111,
+        66,
         0,
-        65,
-        55,
+        71,
+        61,
         0,
         5,
         0,
         0,
-        69,
         0,
-        66,
+        75,
+        0,
+        72,
+        13,
+        0,
+        0,
+        0,
+        0,
+        110,
+        81,
         12,
         0,
-        0,
-        104,
-        75,
-        11,
-        0,
-        30,
-        114,
-        115,
+        35,
+        120,
+        121,
         0,
         0,
         0,
-        0,
-        0,
-        0,
-        0,
-        29,
-        0,
-        38,
-        0,
-        19,
-        28,
-        21,
-        31,
-        26,
-        24,
-        25,
-        23,
-        27,
-        22,
-        0,
-        0,
-        0,
-        51,
-        68,
-        0,
-        71,
-        0,
-        0,
-        73,
-        0,
-        0,
-        0,
-        0,
-        32,
-        47,
-        45,
-        0,
-        0,
-        48,
-        0,
-        39,
-        20,
-        33,
-        0,
-        52,
-        53,
-        67,
-        70,
-        9,
-        16,
-        63,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        46,
-        0,
-        49,
-        36,
         0,
         0,
         0,
         0,
         34,
         0,
-        37,
-        42,
-        35,
-        0,
-        0,
-        44,
-        0,
-        0,
-        0,
         43,
         0,
+        24,
+        33,
+        26,
+        36,
+        31,
+        29,
+        30,
+        28,
+        32,
+        27,
         0,
         0,
         0,
+        56,
+        74,
+        0,
+        10,
+        0,
+        77,
+        0,
+        22,
+        20,
+        0,
+        79,
+        69,
+        0,
+        0,
+        0,
+        0,
+        37,
+        52,
+        50,
+        0,
+        0,
+        53,
+        0,
+        44,
+        25,
+        38,
+        0,
+        57,
+        58,
+        73,
+        0,
+        76,
+        9,
+        0,
+        19,
+        68,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        51,
+        0,
+        54,
+        41,
+        15,
+        0,
+        0,
+        0,
+        0,
+        0,
+        39,
+        0,
+        42,
+        14,
+        47,
         40,
-        41};
+        0,
+        0,
+        49,
+        0,
+        0,
+        0,
+        48,
+        0,
+        0,
+        0,
+        0,
+        45,
+        46};
 
-    const short YaccParser ::yypgoto_[] = {-138,
-        -138,
-        -138,
-        259,
-        108,
-        -128,
-        -138,
-        -138,
-        -138,
-        -138,
-        -138,
-        -138,
-        -138,
-        -138,
-        -138,
-        -138,
-        -138,
-        186,
-        -138,
-        -18,
-        3,
-        180,
-        -19,
-        122,
-        -82,
-        -138,
+    const short YaccParser ::yypgoto_[] = {-142,
+        -142,
+        -142,
+        238,
+        114,
+        -141,
+        -142,
+        -142,
+        -142,
+        -142,
+        -142,
+        -142,
+        -142,
+        -142,
+        -142,
+        -142,
+        -142,
+        163,
+        -142,
+        -20,
+        -10,
+        193,
+        -21,
+        96,
+        -87,
+        -142,
         -33,
         -13,
-        -138,
-        222,
-        232,
-        215,
-        88,
-        237,
-        -21,
-        -138,
-        -138,
-        -138,
-        318,
-        -138,
-        -4,
-        -137,
-        -138};
+        -142,
+        210,
+        218,
+        250,
+        35,
+        248,
+        -22,
+        -142,
+        -142,
+        -142,
+        409,
+        -142,
+        2,
+        -139,
+        -142};
 
     const unsigned char YaccParser ::yydefgoto_[] = {0,
         6,
         7,
         8,
-        149,
-        150,
-        151,
-        152,
-        194,
         153,
-        123,
         154,
         155,
         156,
+        205,
         157,
+        124,
         158,
         159,
+        160,
+        161,
+        162,
+        163,
         51,
         52,
         20,
         21,
         49,
         50,
-        126,
-        127,
-        99,
-        160,
+        128,
+        129,
+        100,
+        164,
         66,
         35,
         36,
@@ -3332,356 +3556,399 @@ namespace FE
         45,
         46,
         9,
-        161,
+        165,
         47};
 
     const unsigned char YaccParser ::yytable_[] = {65,
-        10,
+        58,
         34,
-        58,
-        11,
         60,
-        54,
-        58,
-        178,
-        59,
-        162,
-        85,
-        61,
-        166,
-        53,
-        130,
-        70,
         25,
-        22,
-        167,
-        119,
-        182,
-        26,
-        27,
-        28,
-        13,
-        83,
-        62,
-        29,
-        14,
-        19,
-        19,
-        64,
-        23,
-        24,
-        196,
-        69,
-        19,
-        94,
-        19,
-        48,
-        30,
-        31,
-        165,
-        82,
-        89,
         58,
-        90,
-        163,
-        103,
-        100,
-        86,
-        182,
-        170,
-        32,
-        92,
-        203,
-        33,
-        114,
-        115,
-        116,
-        125,
-        164,
-        91,
+        54,
+        10,
         166,
-        166,
-        93,
-        166,
-        58,
-        117,
-        168,
+        59,
         187,
-        118,
+        134,
         191,
-        209,
-        26,
-        27,
-        28,
-        95,
-        213,
-        128,
-        29,
-        67,
-        68,
-        128,
-        53,
-        217,
-        97,
-        133,
         15,
-        71,
-        72,
-        222,
-        223,
-        30,
-        31,
+        11,
+        63,
+        61,
+        19,
+        22,
+        64,
+        53,
         26,
         27,
         28,
-        2,
-        3,
-        4,
+        85,
+        83,
+        13,
         29,
-        122,
         16,
         17,
         18,
-        32,
+        62,
         19,
+        23,
+        24,
         19,
-        33,
-        177,
-        128,
-        124,
-        125,
+        94,
+        19,
+        86,
+        169,
         30,
         31,
+        207,
+        19,
+        58,
+        120,
+        167,
+        104,
+        191,
+        172,
+        101,
+        14,
+        179,
+        32,
+        48,
+        173,
+        33,
+        115,
+        116,
+        117,
+        126,
+        127,
+        55,
+        69,
+        19,
+        216,
+        58,
+        172,
+        82,
+        118,
+        172,
+        70,
+        119,
+        176,
+        223,
+        132,
+        196,
+        56,
+        57,
+        227,
+        130,
+        19,
+        26,
+        27,
+        28,
+        130,
+        172,
+        231,
+        29,
+        137,
+        91,
+        53,
+        202,
+        236,
+        237,
         1,
-        169,
+        92,
         2,
         3,
         4,
-        128,
+        93,
+        30,
+        31,
         73,
         74,
         75,
         76,
-        135,
-        32,
         5,
-        171,
-        33,
-        98,
-        77,
-        78,
-        26,
-        27,
-        28,
-        192,
-        195,
-        197,
-        29,
-        184,
-        87,
-        88,
-        186,
-        26,
-        27,
-        28,
-        79,
-        80,
-        81,
-        29,
-        128,
-        30,
-        31,
-        63,
-        172,
-        19,
-        199,
-        55,
-        108,
         109,
         110,
         111,
-        30,
-        31,
+        112,
+        98,
+        130,
         32,
-        176,
-        173,
-        33,
-        211,
-        212,
-        96,
-        88,
-        56,
-        57,
-        206,
-        32,
+        186,
         19,
-        174,
         33,
-        218,
-        219,
-        210,
+        2,
+        3,
+        4,
+        126,
+        177,
         26,
         27,
         28,
-        129,
-        88,
-        136,
-        29,
-        137,
-        138,
-        101,
-        139,
-        102,
+        130,
+        123,
         140,
+        29,
         141,
         142,
+        89,
         143,
+        90,
         144,
         145,
+        146,
+        147,
+        148,
+        149,
+        125,
+        30,
+        31,
+        193,
+        67,
+        68,
+        203,
+        206,
+        208,
+        197,
+        79,
+        80,
+        81,
+        139,
+        32,
+        150,
+        195,
+        33,
+        130,
+        71,
+        72,
+        151,
+        152,
+        180,
+        102,
+        210,
+        103,
+        135,
+        102,
+        136,
+        215,
+        102,
         175,
+        220,
+        58,
+        102,
+        183,
+        234,
+        214,
+        102,
+        194,
+        235,
+        181,
+        225,
+        226,
+        219,
+        77,
+        78,
+        87,
+        88,
+        95,
+        96,
+        97,
+        88,
+        224,
+        232,
+        233,
+        26,
+        27,
+        28,
+        141,
+        142,
+        140,
+        29,
+        141,
+        142,
+        182,
+        143,
+        184,
+        144,
+        145,
+        146,
+        147,
+        148,
+        149,
+        201,
         30,
         31,
         131,
-        101,
-        132,
-        202,
-        101,
-        101,
-        207,
-        220,
-        101,
-        189,
-        221,
+        88,
+        138,
+        88,
+        170,
+        171,
+        174,
+        88,
+        88,
+        192,
+        102,
         32,
-        146,
-        185,
+        150,
+        217,
         33,
         26,
         27,
         28,
+        151,
+        188,
+        140,
+        29,
+        141,
+        142,
+        228,
+        143,
+        12,
+        144,
+        145,
+        146,
         147,
         148,
-        136,
-        29,
-        137,
-        138,
-        190,
-        139,
-        204,
-        140,
-        141,
-        142,
-        143,
-        144,
-        145,
-        88,
+        149,
+        122,
         30,
         31,
-        134,
-        88,
-        137,
-        138,
-        183,
-        101,
-        198,
-        101,
-        201,
-        88,
-        214,
-        32,
-        146,
-        180,
-        33,
-        26,
-        27,
-        28,
-        147,
-        179,
-        136,
-        29,
-        137,
-        138,
-        12,
-        139,
-        120,
-        140,
-        141,
-        142,
-        143,
-        144,
-        145,
-        121,
-        30,
-        31,
-        205,
-        101,
-        208,
-        88,
-        215,
-        101,
-        216,
-        101,
-        106,
-        107,
-        188,
-        32,
-        146,
-        104,
-        33,
-        26,
-        27,
-        28,
-        147,
-        181,
-        136,
-        29,
-        137,
-        138,
-        105,
-        139,
-        0,
-        140,
-        141,
-        142,
-        143,
-        144,
-        145,
-        0,
-        30,
-        31,
-        112,
-        113,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        32,
-        146,
-        0,
-        33,
-        26,
-        27,
-        28,
-        147,
+        199,
         200,
-        136,
-        29,
-        137,
-        138,
-        0,
-        139,
-        0,
+        209,
+        102,
+        212,
+        88,
+        213,
+        88,
+        218,
+        102,
+        189,
+        32,
+        150,
+        198,
+        33,
+        26,
+        27,
+        28,
+        151,
+        190,
         140,
+        29,
         141,
         142,
+        105,
         143,
+        121,
         144,
         145,
+        146,
+        147,
+        148,
+        149,
+        106,
+        30,
+        31,
+        0,
+        26,
+        27,
+        28,
+        221,
+        88,
+        0,
+        29,
+        222,
+        88,
+        0,
+        32,
+        150,
+        0,
+        33,
+        229,
+        102,
+        0,
+        151,
+        211,
+        30,
+        31,
+        0,
+        26,
+        27,
+        28,
+        230,
+        102,
+        0,
+        29,
+        107,
+        108,
+        0,
+        32,
+        113,
+        114,
+        33,
+        0,
+        0,
+        0,
+        126,
+        133,
+        30,
+        31,
+        0,
+        26,
+        27,
+        28,
+        0,
+        0,
+        0,
+        29,
+        0,
+        0,
+        0,
+        32,
+        0,
+        0,
+        33,
+        0,
+        0,
+        0,
+        126,
+        168,
+        30,
+        31,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        32,
+        0,
+        0,
+        33,
+        26,
+        27,
+        28,
+        126,
+        178,
+        140,
+        29,
+        141,
+        142,
+        0,
+        143,
+        0,
+        144,
+        145,
+        146,
+        147,
+        148,
+        149,
         0,
         30,
         31,
@@ -3692,28 +3959,77 @@ namespace FE
         0,
         0,
         29,
-        137,
-        138,
+        0,
+        0,
         0,
         0,
         32,
-        146,
+        150,
         0,
         33,
+        0,
+        0,
+        0,
+        151,
+        30,
+        31,
+        26,
+        27,
+        28,
+        0,
+        0,
+        0,
+        29,
+        141,
+        142,
+        0,
+        0,
+        32,
+        0,
+        0,
+        33,
+        99,
+        0,
+        204,
+        0,
+        30,
+        31,
+        26,
+        27,
+        28,
+        0,
+        0,
+        0,
+        29,
+        26,
+        27,
+        28,
+        0,
+        32,
+        0,
+        29,
+        33,
+        0,
+        0,
+        0,
+        0,
+        30,
+        31,
         84,
         0,
-        193,
-        147,
+        0,
+        0,
+        0,
         30,
         31,
         0,
         0,
         0,
         0,
+        32,
+        185,
         0,
-        0,
-        0,
-        0,
+        33,
         0,
         0,
         0,
@@ -3721,7 +4037,6 @@ namespace FE
         0,
         0,
         33,
-        0,
         84,
         84,
         84,
@@ -3737,195 +4052,133 @@ namespace FE
         84};
 
     const short YaccParser ::yycheck_[] = {33,
-        5,
+        21,
         15,
+        24,
+        14,
+        25,
+        19,
+        5,
+        3,
+        22,
+        149,
+        98,
+        153,
         21,
         0,
-        24,
-        19,
-        25,
-        145,
-        22,
-        3,
+        38,
         21,
+        40,
         21,
-        37,
+        29,
         18,
-        97,
-        33,
-        14,
-        21,
-        43,
-        21,
-        149,
         3,
         4,
         5,
-        9,
+        21,
         47,
-        36,
         9,
         9,
-        40,
-        40,
-        29,
         36,
         37,
-        172,
-        34,
+        38,
+        36,
+        40,
+        36,
+        37,
         40,
         57,
         40,
-        9,
+        48,
+        126,
         22,
         23,
-        125,
-        21,
-        37,
+        181,
+        40,
         64,
-        39,
+        21,
         41,
         68,
+        189,
+        37,
         63,
-        48,
-        180,
-        135,
+        9,
+        139,
         35,
-        41,
-        193,
+        9,
+        43,
         38,
         79,
         80,
         81,
         42,
         43,
-        9,
-        37,
-        37,
-        42,
-        37,
+        21,
+        34,
+        40,
+        204,
         86,
+        37,
+        21,
         82,
-        43,
-        43,
+        37,
+        33,
         85,
         43,
-        202,
-        3,
-        4,
-        5,
-        36,
-        207,
-        93,
-        9,
+        215,
+        96,
+        43,
         36,
         37,
-        97,
-        89,
-        214,
-        42,
-        101,
-        21,
-        27,
-        28,
         220,
-        221,
-        22,
-        23,
+        93,
+        40,
         3,
         4,
         5,
+        98,
+        37,
+        228,
+        9,
+        102,
+        9,
+        89,
+        43,
+        234,
+        235,
+        8,
+        41,
         10,
         11,
         12,
-        9,
-        42,
-        36,
-        37,
-        38,
-        35,
-        40,
-        40,
-        38,
-        144,
-        125,
-        40,
         42,
         22,
         23,
-        8,
-        131,
-        10,
-        11,
-        12,
-        135,
         29,
         30,
         31,
         32,
-        42,
-        35,
         20,
-        38,
-        38,
-        39,
-        22,
-        23,
-        3,
-        4,
-        5,
-        171,
-        172,
-        173,
-        9,
-        161,
-        36,
-        37,
-        163,
-        3,
-        4,
-        5,
-        24,
-        25,
-        26,
-        9,
-        166,
-        22,
-        23,
-        38,
-        38,
-        40,
-        178,
-        21,
         73,
         74,
         75,
         76,
-        22,
-        23,
+        42,
+        126,
         35,
-        36,
-        38,
-        38,
-        204,
-        205,
-        36,
-        37,
-        36,
-        37,
-        196,
-        35,
+        148,
         40,
-        36,
         38,
-        215,
-        216,
-        203,
+        10,
+        11,
+        12,
+        42,
+        135,
         3,
         4,
         5,
-        36,
-        37,
+        139,
+        42,
         8,
         9,
         10,
@@ -3939,34 +4192,73 @@ namespace FE
         18,
         19,
         20,
-        36,
+        40,
         22,
         23,
-        37,
-        37,
-        39,
-        39,
-        37,
-        37,
-        39,
-        39,
-        37,
+        165,
         36,
-        39,
+        37,
+        180,
+        181,
+        182,
+        171,
+        24,
+        25,
+        26,
+        42,
         35,
         36,
+        167,
+        38,
+        172,
+        27,
+        28,
+        42,
+        43,
+        38,
+        37,
+        187,
+        39,
+        37,
+        37,
+        39,
+        39,
+        37,
+        36,
+        39,
+        195,
+        37,
+        36,
+        39,
+        200,
+        37,
         41,
+        39,
         38,
+        217,
+        218,
+        207,
+        22,
+        23,
+        36,
+        37,
+        36,
+        37,
+        36,
+        37,
+        216,
+        229,
+        230,
         3,
         4,
         5,
-        42,
-        43,
+        10,
+        11,
         8,
         9,
         10,
         11,
-        36,
+        38,
         13,
         36,
         15,
@@ -3975,23 +4267,23 @@ namespace FE
         18,
         19,
         20,
-        37,
+        36,
         22,
         23,
         36,
         37,
-        10,
-        11,
         36,
         37,
         36,
         37,
         36,
         37,
-        14,
+        37,
+        36,
+        37,
         35,
         36,
-        147,
+        36,
         38,
         3,
         4,
@@ -4002,7 +4294,43 @@ namespace FE
         9,
         10,
         11,
+        14,
+        13,
         7,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        89,
+        22,
+        23,
+        36,
+        37,
+        36,
+        37,
+        36,
+        37,
+        36,
+        37,
+        36,
+        37,
+        151,
+        35,
+        36,
+        172,
+        38,
+        3,
+        4,
+        5,
+        42,
+        43,
+        8,
+        9,
+        10,
+        11,
+        69,
         13,
         88,
         15,
@@ -4011,47 +4339,77 @@ namespace FE
         18,
         19,
         20,
-        89,
+        70,
         22,
         23,
+        -1,
+        3,
+        4,
+        5,
         36,
         37,
+        -1,
+        9,
         36,
         37,
+        -1,
+        35,
+        36,
+        -1,
+        38,
         36,
         37,
+        -1,
+        42,
+        43,
+        22,
+        23,
+        -1,
+        3,
+        4,
+        5,
         36,
         37,
+        -1,
+        9,
         71,
         72,
-        166,
+        -1,
         35,
-        36,
-        69,
-        38,
-        3,
-        4,
-        5,
-        42,
-        43,
-        8,
-        9,
-        10,
-        11,
-        70,
-        13,
-        -1,
-        15,
-        16,
-        17,
-        18,
-        19,
-        20,
-        -1,
-        22,
-        23,
         77,
         78,
+        38,
+        -1,
+        -1,
+        -1,
+        42,
+        43,
+        22,
+        23,
+        -1,
+        3,
+        4,
+        5,
+        -1,
+        -1,
+        -1,
+        9,
+        -1,
+        -1,
+        -1,
+        35,
+        -1,
+        -1,
+        38,
+        -1,
+        -1,
+        -1,
+        42,
+        43,
+        22,
+        23,
+        -1,
+        -1,
         -1,
         -1,
         -1,
@@ -4062,7 +4420,7 @@ namespace FE
         -1,
         -1,
         35,
-        36,
+        -1,
         -1,
         38,
         3,
@@ -4093,28 +4451,77 @@ namespace FE
         -1,
         -1,
         9,
-        10,
-        11,
+        -1,
+        -1,
         -1,
         -1,
         35,
         36,
         -1,
         38,
-        47,
+        -1,
+        -1,
+        -1,
+        42,
+        22,
+        23,
+        3,
+        4,
+        5,
+        -1,
+        -1,
+        -1,
+        9,
+        10,
+        11,
+        -1,
+        -1,
+        35,
+        -1,
+        -1,
+        38,
+        39,
         -1,
         20,
-        42,
+        -1,
+        22,
+        23,
+        3,
+        4,
+        5,
+        -1,
+        -1,
+        -1,
+        9,
+        3,
+        4,
+        5,
+        -1,
+        35,
+        -1,
+        9,
+        38,
+        -1,
+        -1,
+        -1,
+        -1,
+        22,
+        23,
+        47,
+        -1,
+        -1,
+        -1,
+        -1,
         22,
         23,
         -1,
         -1,
         -1,
         -1,
+        35,
+        36,
         -1,
-        -1,
-        -1,
-        -1,
+        38,
         -1,
         -1,
         -1,
@@ -4122,7 +4529,6 @@ namespace FE
         -1,
         -1,
         38,
-        -1,
         69,
         70,
         71,
@@ -4233,6 +4639,7 @@ namespace FE
         42,
         67,
         36,
+        37,
         36,
         42,
         39,
@@ -4263,10 +4670,13 @@ namespace FE
         55,
         40,
         42,
+        43,
         68,
         69,
         72,
         36,
+        67,
+        43,
         69,
         37,
         39,
@@ -4303,10 +4713,15 @@ namespace FE
         41,
         43,
         69,
+        36,
+        37,
         37,
         43,
+        36,
+        36,
         43,
         72,
+        43,
         69,
         38,
         38,
@@ -4323,10 +4738,12 @@ namespace FE
         36,
         67,
         41,
-        64,
+        65,
         43,
+        67,
         68,
         36,
+        37,
         36,
         43,
         71,
@@ -4339,12 +4756,15 @@ namespace FE
         67,
         43,
         36,
+        36,
+        67,
         39,
         86,
         36,
         36,
         67,
         39,
+        36,
         36,
         50,
         67,
@@ -4367,6 +4787,11 @@ namespace FE
         46,
         47,
         47,
+        48,
+        48,
+        48,
+        48,
+        48,
         48,
         48,
         48,
@@ -4422,6 +4847,7 @@ namespace FE
         64,
         65,
         65,
+        66,
         66,
         66,
         66,
@@ -4492,14 +4918,19 @@ namespace FE
         5,
         4,
         8,
+        7,
         5,
         7,
         6,
+        10,
+        9,
         4,
         6,
         5,
         9,
+        8,
         6,
+        8,
         1,
         1,
         2,
@@ -4536,9 +4967,9 @@ namespace FE
         4,
         5,
         5,
-        1,
-        3,
         0,
+        1,
+        3,
         3,
         1,
         2,
@@ -4546,6 +4977,7 @@ namespace FE
         3,
         2,
         6,
+        5,
         1,
         3,
         1,
@@ -4698,124 +5130,130 @@ namespace FE
 
 #if YYDEBUG
     const short YaccParser ::yyrline_[] = {0,
-        182,
-        182,
-        189,
-        193,
-        202,
-        208,
-        221,
-        235,
-        248,
-        262,
-        275,
-        288,
-        300,
-        312,
-        325,
-        337,
-        350,
-        362,
-        366,
-        370,
-        378,
-        379,
-        380,
-        381,
-        382,
-        383,
-        384,
-        385,
-        386,
-        387,
-        389,
-        398,
+        177,
+        177,
+        184,
+        188,
+        197,
+        203,
+        216,
+        230,
+        243,
+        257,
+        272,
+        285,
+        298,
+        310,
+        324,
+        339,
+        351,
+        364,
+        376,
+        390,
         404,
-        411,
-        414,
-        423,
+        416,
         429,
-        438,
-        441,
+        433,
+        437,
+        445,
+        446,
+        447,
         448,
+        449,
+        450,
+        451,
         452,
-        459,
-        462,
-        468,
-        474,
-        477,
-        483,
-        489,
-        492,
-        499,
-        503,
-        509,
-        515,
-        526,
-        530,
-        534,
-        541,
-        548,
+        453,
+        454,
+        456,
+        465,
+        471,
+        478,
+        481,
+        491,
+        497,
+        507,
+        510,
+        517,
+        521,
+        528,
+        531,
+        537,
+        543,
+        546,
         552,
-        560,
-        565,
-        571,
-        576,
-        586,
-        590,
+        558,
+        561,
+        568,
+        572,
+        578,
+        585,
         598,
         601,
-        604,
-        611,
-        615,
-        619,
-        626,
-        630,
+        605,
+        614,
+        621,
+        625,
+        633,
         638,
-        641,
+        644,
+        649,
         656,
-        657,
-        662,
-        663,
+        666,
         670,
-        671,
         678,
-        679,
-        682,
-        689,
-        690,
-        693,
-        696,
+        681,
+        684,
+        691,
+        695,
         699,
         706,
-        707,
         710,
-        717,
         718,
         721,
-        724,
-        731,
-        732,
-        739,
-        740,
-        741,
+        736,
+        737,
         742,
-        747,
-        755,
+        743,
+        750,
+        751,
+        758,
+        759,
         762,
         769,
+        770,
         773,
-        781,
-        784,
+        776,
+        779,
+        786,
         787,
-        794,
-        795,
-        796,
+        790,
+        797,
+        798,
         801,
-        802,
-        807,
-        808,
-        809};
+        804,
+        811,
+        812,
+        819,
+        820,
+        821,
+        822,
+        827,
+        842,
+        854,
+        861,
+        865,
+        873,
+        876,
+        879,
+        886,
+        887,
+        888,
+        893,
+        894,
+        899,
+        900,
+        901};
 
     void YaccParser ::yy_stack_print_() const
     {
@@ -4839,9 +5277,9 @@ namespace FE
 
 #line 5 "frontend/parser/yacc.y"
 }  // namespace FE
-#line 2759 "frontend/parser/yacc.cpp"
+#line 2894 "frontend/parser/yacc.cpp"
 
-#line 812 "frontend/parser/yacc.y"
+#line 904 "frontend/parser/yacc.y"
 
 void FE::YaccParser::error(const FE::location& location, const std::string& message)
 {

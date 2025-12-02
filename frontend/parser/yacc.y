@@ -6,7 +6,7 @@
 %define api.parser.class { YaccParser }
 %define api.token.constructor
 %define api.value.type variant
-%define parse.assert
+//%define parse.assert
 %defines
 
 %code requires
@@ -126,6 +126,7 @@
 %nterm <std::vector<FE::AST::ExprNode*>*> ARRAY_DIM_LIST  // 数组维度列表（多个维度）
 %nterm <FE::AST::ExprNode*> LEFT_VAL_EXPR
 
+
 %nterm <FE::AST::StmtNode*> EXPR_STMT
 %nterm <FE::AST::StmtNode*> VAR_DECL_STMT
 %nterm <FE::AST::StmtNode*> BLOCK_STMT
@@ -163,12 +164,6 @@
 
 %precedence THEN
 %precedence ELSE
-// 添加以下优先级声明来解决冲突
-//%nonassoc LBRACE
-//%nonassoc FUNC_DEF
-//%nonassoc VAR_DECL
-
-// ==================== Token 定义结束 ====================
 
 %%
 
@@ -176,6 +171,7 @@
 语法分析：适配 expr.h 中节点构造函数，修复参数不匹配问题
 支持所有测试样例：无参数函数、数组、浮点数、嵌套表达式等
 删除 errCnt 相关代码，避免链接错误
+新增支持：int a[5] = {};  // 空初始化列表
 */
 
 PROGRAM:
@@ -258,6 +254,21 @@ GLOBAL_DECL:
         $$ = new VarDeclStmt(decl, static_cast<int>(@1.begin.line), static_cast<int>(@1.begin.column));
     }
     
+    // ===== 新增：数组空初始化：int a[5] = {}; =====
+    | TYPE IDENT ARRAY_DIM_LIST ASSIGN LBRACE RBRACE SEMICOLON {
+        Entry* entry = Entry::getEntry($2);
+        ExprNode* lval = new LeftValExpr(entry, $3, static_cast<int>(@2.begin.line), static_cast<int>(@2.begin.column));
+        auto emptyList = new std::vector<InitDecl*>();
+        InitDecl* init = new InitializerList(emptyList, static_cast<int>(@5.begin.line), static_cast<int>(@5.begin.column));
+        VarDeclarator* varDecl = new VarDeclarator(lval, init, static_cast<int>(@2.begin.line), static_cast<int>(@2.begin.column));
+        
+        std::vector<VarDeclarator*>* declList = new std::vector<VarDeclarator*>();
+        declList->push_back(varDecl);
+        
+        VarDeclaration* decl = new VarDeclaration($1, declList, false, static_cast<int>(@1.begin.line), static_cast<int>(@1.begin.column));
+        $$ = new VarDeclStmt(decl, static_cast<int>(@1.begin.line), static_cast<int>(@1.begin.column));
+    }
+    
     // ===== 多变量声明：int a, b = 10, c[5]; =====
     | TYPE IDENT COMMA VAR_DECLARATOR_LIST SEMICOLON {
         Entry* entry = Entry::getEntry($2);
@@ -293,6 +304,35 @@ GLOBAL_DECL:
         $5->insert($5->begin(), firstDecl);
         
         VarDeclaration* decl = new VarDeclaration($1, $5, false, static_cast<int>(@1.begin.line), static_cast<int>(@1.begin.column));
+        $$ = new VarDeclStmt(decl, static_cast<int>(@1.begin.line), static_cast<int>(@1.begin.column));
+    }
+    
+    // ===== 数组带初始化 + 逗号 + 其他变量 =====
+    | TYPE IDENT ARRAY_DIM_LIST ASSIGN LBRACE INITIALIZER_LIST RBRACE COMMA VAR_DECLARATOR_LIST SEMICOLON {
+        Entry* entry = Entry::getEntry($2);
+        ExprNode* lval = new LeftValExpr(entry, $3, static_cast<int>(@2.begin.line), static_cast<int>(@2.begin.column));
+        InitDecl* init = new InitializerList($6, static_cast<int>(@5.begin.line), static_cast<int>(@5.begin.column));
+        VarDeclarator* firstDecl = new VarDeclarator(lval, init, static_cast<int>(@2.begin.line), static_cast<int>(@2.begin.column));
+        
+        // 注意：此处 VAR_DECLARATOR_LIST 是第 9 项，不是第 8 项！
+        $9->insert($9->begin(), firstDecl);
+        
+        VarDeclaration* decl = new VarDeclaration($1, $9, false, static_cast<int>(@1.begin.line), static_cast<int>(@1.begin.column));
+        $$ = new VarDeclStmt(decl, static_cast<int>(@1.begin.line), static_cast<int>(@1.begin.column));
+    }
+    
+    // ===== 数组空初始化 + 逗号 + 其他变量 =====
+    | TYPE IDENT ARRAY_DIM_LIST ASSIGN LBRACE RBRACE COMMA VAR_DECLARATOR_LIST SEMICOLON {
+        Entry* entry = Entry::getEntry($2);
+        ExprNode* lval = new LeftValExpr(entry, $3, static_cast<int>(@2.begin.line), static_cast<int>(@2.begin.column));
+        auto emptyList = new std::vector<InitDecl*>();
+        InitDecl* init = new InitializerList(emptyList, static_cast<int>(@5.begin.line), static_cast<int>(@5.begin.column));
+        VarDeclarator* firstDecl = new VarDeclarator(lval, init, static_cast<int>(@2.begin.line), static_cast<int>(@2.begin.column));
+        
+        // 注意：此处 VAR_DECLARATOR_LIST 是第 8 项
+        $8->insert($8->begin(), firstDecl);
+        
+        VarDeclaration* decl = new VarDeclaration($1, $8, false, static_cast<int>(@1.begin.line), static_cast<int>(@1.begin.column));
         $$ = new VarDeclStmt(decl, static_cast<int>(@1.begin.line), static_cast<int>(@1.begin.column));
     }
     
@@ -347,6 +387,21 @@ GLOBAL_DECL:
         $$ = new VarDeclStmt(decl, static_cast<int>(@1.begin.line), static_cast<int>(@1.begin.column));
     }
     
+    // ===== 新增：const 数组空初始化 =====
+    | CONST TYPE IDENT ARRAY_DIM_LIST ASSIGN LBRACE RBRACE SEMICOLON {
+        Entry* entry = Entry::getEntry($3);
+        ExprNode* lval = new LeftValExpr(entry, $4, static_cast<int>(@3.begin.line), static_cast<int>(@3.begin.column));
+        auto emptyList = new std::vector<InitDecl*>();
+        InitDecl* init = new InitializerList(emptyList, static_cast<int>(@6.begin.line), static_cast<int>(@6.begin.column));
+        VarDeclarator* varDecl = new VarDeclarator(lval, init, static_cast<int>(@3.begin.line), static_cast<int>(@3.begin.column));
+        
+        std::vector<VarDeclarator*>* declList = new std::vector<VarDeclarator*>();
+        declList->push_back(varDecl);
+        
+        VarDeclaration* decl = new VarDeclaration($2, declList, true, static_cast<int>(@1.begin.line), static_cast<int>(@1.begin.column));
+        $$ = new VarDeclStmt(decl, static_cast<int>(@1.begin.line), static_cast<int>(@1.begin.column));
+    }
+    
     | CONST TYPE IDENT COMMA VAR_DECLARATOR_LIST SEMICOLON {
         Entry* entry = Entry::getEntry($3);
         ExprNode* lval = new LeftValExpr(entry, nullptr, static_cast<int>(@3.begin.line), static_cast<int>(@3.begin.column));
@@ -355,6 +410,19 @@ GLOBAL_DECL:
         $5->insert($5->begin(), firstDecl);
         
         VarDeclaration* decl = new VarDeclaration($2, $5, true, static_cast<int>(@1.begin.line), static_cast<int>(@1.begin.column));
+        $$ = new VarDeclStmt(decl, static_cast<int>(@1.begin.line), static_cast<int>(@1.begin.column));
+    }
+    
+    // ===== const 变量带初始化 + 逗号分隔 =====
+    | CONST TYPE IDENT ASSIGN NOCOMMA_EXPR COMMA VAR_DECLARATOR_LIST SEMICOLON {
+        Entry* entry = Entry::getEntry($3);
+        ExprNode* lval = new LeftValExpr(entry, nullptr, static_cast<int>(@3.begin.line), static_cast<int>(@3.begin.column));
+        InitDecl* init = new Initializer($5, static_cast<int>($5->line_num), static_cast<int>($5->col_num));
+        VarDeclarator* firstDecl = new VarDeclarator(lval, init, static_cast<int>(@3.begin.line), static_cast<int>(@3.begin.column));
+        
+        $7->insert($7->begin(), firstDecl);
+        
+        VarDeclaration* decl = new VarDeclaration($2, $7, true, static_cast<int>(@1.begin.line), static_cast<int>(@1.begin.column));
         $$ = new VarDeclStmt(decl, static_cast<int>(@1.begin.line), static_cast<int>(@1.begin.column));
     }
     
@@ -419,6 +487,10 @@ VAR_DECLARATION:
    局部变量声明（支持 { } 初始化）
    -------------------------------------------------------------- */
 
+/* --------------------------------------------------------------
+   局部变量声明（支持 { } 初始化）
+   -------------------------------------------------------------- */
+
 LOCAL_VAR_DECL:
     VAR_TYPE VAR_DECLARATOR_LIST SEMICOLON
     {
@@ -426,13 +498,14 @@ LOCAL_VAR_DECL:
                                 static_cast<int>(@1.begin.line),
                                 static_cast<int>(@1.begin.column));
     }
-|   CONST VAR_TYPE VAR_DECLARATOR_LIST SEMICOLON
+    | CONST VAR_TYPE VAR_DECLARATOR_LIST SEMICOLON
     {
         $$ = new VarDeclaration($2, $3, true,
                                 static_cast<int>(@1.begin.line),
                                 static_cast<int>(@1.begin.column));
     }
 ;
+
 // 函数体：强制包裹为 BlockStmt
 FUNC_BODY:
     LBRACE RBRACE {
@@ -512,10 +585,13 @@ PARAM_DECLARATOR:
         Entry* entry = Entry::getEntry($2);
         $$ = new ParamDeclarator($1, entry, dim, static_cast<int>(@1.begin.line), static_cast<int>(@1.begin.column));
     }
-    | TYPE IDENT LBRACKET RBRACKET ARRAY_DIM_EXPR {  // 多维数组参数（如 int a[][10]）
+    // 关键修改点：支持任意多维数组参数，如 int a[][2][2][...]
+    | TYPE IDENT LBRACKET RBRACKET ARRAY_DIM_LIST {
         std::vector<ExprNode*>* dim = new std::vector<ExprNode*>();
+        // 第一个空维度用 -1 表示
         dim->emplace_back(new LiteralExpr(-1, static_cast<int>(@3.begin.line), static_cast<int>(@3.begin.column)));
-        dim->emplace_back($5);
+        // 将后续的所有维度（ARRAY_DIM_LIST）添加到维度列表中
+        dim->insert(dim->end(), $5->begin(), $5->end());
         Entry* entry = Entry::getEntry($2);
         $$ = new ParamDeclarator($1, entry, dim, static_cast<int>(@1.begin.line), static_cast<int>(@1.begin.column));
     }
@@ -523,18 +599,19 @@ PARAM_DECLARATOR:
 
 // 参数列表：支持空列表（无参数函数）
 PARAM_DECLARATOR_LIST:
-    PARAM_DECLARATOR {
-        $$ = new std::vector<ParamDeclarator*>();
-        $$->push_back($1);
-    }
+      /* empty */ {
+          $$ = new std::vector<ParamDeclarator*>();
+      }
+    | PARAM_DECLARATOR {
+          $$ = new std::vector<ParamDeclarator*>();
+          $$->push_back($1);
+      }
     | PARAM_DECLARATOR_LIST COMMA PARAM_DECLARATOR {
-        $$ = $1;
-        $$->push_back($3);
-    }
-    | /* empty */ {
-        $$ = new std::vector<ParamDeclarator*>();
-    }
+          $$ = $1;
+          $$->push_back($3);
+      }
     ;
+
 
 // 数组维度表达式：[表达式]
 ARRAY_DIM_EXPR:
@@ -576,8 +653,15 @@ VAR_DECLARATOR:
     | IDENT ARRAY_DIM_LIST ASSIGN LBRACE INITIALIZER_LIST RBRACE {  // 数组变量（带列表初始化）
         Entry* entry = Entry::getEntry($1);
         ExprNode* lval = new LeftValExpr(entry, $2, static_cast<int>(@1.begin.line), static_cast<int>(@1.begin.column));
-        // 关键修改：将 INITIALIZER_LIST ($5) 包装成 InitializerList
         InitDecl* init = new InitializerList($5, static_cast<int>(@4.begin.line), static_cast<int>(@4.begin.column));
+        $$ = new VarDeclarator(lval, init, static_cast<int>(@1.begin.line), static_cast<int>(@1.begin.column));
+    }
+    // ===== 新增：数组空初始化 =====
+    | IDENT ARRAY_DIM_LIST ASSIGN LBRACE RBRACE {  // int a[5] = {};
+        Entry* entry = Entry::getEntry($1);
+        ExprNode* lval = new LeftValExpr(entry, $2, static_cast<int>(@1.begin.line), static_cast<int>(@1.begin.column));
+        auto emptyList = new std::vector<InitDecl*>();
+        InitDecl* init = new InitializerList(emptyList, static_cast<int>(@4.begin.line), static_cast<int>(@4.begin.column));
         $$ = new VarDeclarator(lval, init, static_cast<int>(@1.begin.line), static_cast<int>(@1.begin.column));
     }
     ;
@@ -746,17 +830,29 @@ BASIC_EXPR:
 FUNC_CALL_EXPR:
     IDENT LPAREN RPAREN {  // 无参数函数调用
         std::string funcName = $1;
-        if (funcName != "starttime" && funcName != "stoptime")
-        {
-            Entry* entry = Entry::getEntry(funcName);
-            $$ = new CallExpr(entry, nullptr, static_cast<int>(@1.begin.line), static_cast<int>(@1.begin.column));
+        Entry* entry = Entry::getEntry(funcName);
+
+        if (funcName == "starttime" || funcName == "stoptime") {
+            // A. 也可以 new 一个专门的 BuiltinExpr 节点
+            $$ = new CallExpr(entry, nullptr,
+                              static_cast<int>(@1.begin.line),
+                              static_cast<int>(@1.begin.column));
+        } else {
+            $$ = new CallExpr(entry, nullptr,
+                              static_cast<int>(@1.begin.line),
+                              static_cast<int>(@1.begin.column));
         }
     }
     | IDENT LPAREN EXPR_LIST RPAREN {  // 有参数函数调用
         Entry* entry = Entry::getEntry($1);
-        $$ = new CallExpr(entry, $3, static_cast<int>(@1.begin.line), static_cast<int>(@1.begin.column));
+        $$ = new CallExpr(entry, $3,
+                          static_cast<int>(@1.begin.line),
+                          static_cast<int>(@1.begin.column));
     }
     ;
+
+
+
 
 ASSIGN_EXPR:
     LEFT_VAL_EXPR ASSIGN NOCOMMA_EXPR {  // 赋值表达式

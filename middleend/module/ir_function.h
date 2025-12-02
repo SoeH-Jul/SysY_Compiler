@@ -34,6 +34,15 @@ namespace ME
         void   setMaxLabel(size_t label);
         size_t getMaxLabel();
         size_t getNewRegId();
+
+        bool isLoopStartBlock(Block* b) const {
+        return b && b->blockId == loopStartLabel;
+        }
+
+        bool isLoopEndBlock(Block* b) const {
+          return b && b->blockId == loopEndLabel;
+        }
+
     };
 }  // namespace ME
 
