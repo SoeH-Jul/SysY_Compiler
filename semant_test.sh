@@ -22,7 +22,6 @@ fi
 
 echo "=== SysY Semant TypeCheck Test ===" | tee $LOG
 echo "测试目录: $TEST_DIR" | tee -a $LOG
-echo "开始时间: $(date)" | tee -a $LOG
 echo "" | tee -a $LOG
 
 pass=0
@@ -60,7 +59,6 @@ echo "===============================" | tee -a $LOG
 echo "总计: $total" | tee -a $LOG
 echo "通过: $pass" | tee -a $LOG
 echo "失败: $fail" | tee -a $LOG
-echo "结束时间: $(date)" | tee -a $LOG
 echo "===============================" | tee -a $LOG
 
 # 计算通过率
@@ -80,7 +78,6 @@ else
 fi
 
 : <<'EOF'
-这是一个多行注释
 
 运行方式：
 chmod +x semant_test.sh
