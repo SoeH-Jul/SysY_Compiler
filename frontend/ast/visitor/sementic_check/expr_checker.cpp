@@ -33,7 +33,7 @@ namespace FE::AST
         {
             ok &= apply(*this, *idx);
 
-            // ⭐⭐ 关键修改：放宽数组下标类型检查，允许实际上是整数的浮点常量
+            // 放宽数组下标类型检查，允许实际上是整数的浮点常量
             auto k = idx->attr.val.value.type->getBaseType();
             bool isIntegerIndex = false;
             
@@ -66,7 +66,7 @@ namespace FE::AST
             ++dimUsed;
         }
 
-        // ⭐⭐ 关键修改：移除严格的维度检查
+        // 移除严格的维度检查
         // 根据实验指导，数组参数检查被简化，只检查基础类型
         // 因此我们不再检查下标数量是否超过数组维度
         
@@ -108,7 +108,7 @@ namespace FE::AST
         node.attr.val.isConstexpr = true;
         node.attr.val.value = attr->initList[0];   // 设置编译期值
         
-        // ⭐⭐ 关键修改：确保常量传播时的类型一致性
+        // 确保常量传播时的类型一致性
         // 如果符号表中记录的类型与初始化值的类型不一致，需要进行类型转换
         if (node.attr.val.value.type->getBaseType() != curType->getBaseType())
         {
@@ -160,7 +160,7 @@ namespace FE::AST
         node.attr.val.isConstexpr = true;
         node.attr.val.value       = node.literal;
         
-        // ⭐ 修改：移除未使用的变量 'value'
+        // 移除未使用的变量 'value'
         // 确保十六进制字面量的类型推断正确
         // 这里我们依赖 type_infer.cpp 的统一处理，不在这里做转换
         
@@ -299,7 +299,7 @@ namespace FE::AST
             Type* want = (*funcDecl->params)[i]->type;
             Type* got  = arg->attr.val.value.type;
 
-            // ⭐⭐ 关键修改：放宽类型检查，允许 bool 到 int 的隐式转换
+            // 放宽类型检查，允许 bool 到 int 的隐式转换
             if (want->getBaseType() != got->getBaseType())
             {
                 // 如果期望是 int，实际是 bool，允许隐式转换

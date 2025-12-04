@@ -218,7 +218,7 @@ bool ASTChecker::visit(VarDeclaration& node)
                 attr.initList.clear();
                 attr.initList.push_back(decl->init->attr.val.value);
                 
-                // ⭐⭐ 关键修改：在常量初始化时进行类型转换
+                // 在常量初始化时进行类型转换
                 // 确保初始化值的类型与变量声明类型一致
                 if (attr.initList[0].type->getBaseType() != attr.type->getBaseType())
                 {
@@ -441,7 +441,7 @@ bool ASTChecker::visit(VarDeclaration& node)
                                k == Type_t::BOOL;
                     };
 
-                    // ⭐ 修改：放宽类型兼容性检查
+                    // 放宽类型兼容性检查
                     bool compatible = false;
                     if (kL == kR)
                         compatible = true;
@@ -483,7 +483,7 @@ bool ASTChecker::visit(VarDeclaration& node)
             // 如果是数组变量（isArrayVar == true），这里先不做简单的标量类型比较，
             // 以后可以单独实现"初始化列表 vs 数组维度"的更精细检查。
 
-            // ⭐⭐ 关键修改：全局 const 必须用 constexpr 初始化 - 修复嵌套数组初始化器检查
+            // 全局 const 必须用 constexpr 初始化 - 修复嵌套数组初始化器检查
             if (symTable.isGlobalScope() && attr.isConstDecl)
             {
                 bool isConstexprInit = false;

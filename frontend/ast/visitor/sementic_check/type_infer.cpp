@@ -28,7 +28,7 @@ namespace FE::AST
         Type_t kindA = a->getBaseType();
         Type_t kindB = b->getBaseType();
 
-        // ⭐⭐ 关键修改：bool 参与算术运算时提升为 int
+        // bool 参与算术运算时提升为 int
         if (kindA == Type_t::BOOL) kindA = Type_t::INT;
         if (kindB == Type_t::BOOL) kindB = Type_t::INT;
 
@@ -156,7 +156,7 @@ namespace FE::AST
         }
         else 
         {
-            // ⭐⭐ 关键修改：添加 unsigned int 到 int 的补码转换
+            // 添加 unsigned int 到 int 的补码转换
             if (preferredType->getBaseType() == Type_t::INT)
             {
                 // 处理 unsigned int 范围的值 (0x80000000 - 0xFFFFFFFF)
