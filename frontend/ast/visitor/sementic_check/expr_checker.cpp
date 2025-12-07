@@ -103,49 +103,87 @@ namespace FE::AST
 
     // ⭐ 4. 若是 const 变量，并且有 constexpr 初始化，左值也应视为 constexpr
     //    例如：const int t = 25;  --> 在表达式中 t 是 constexpr
-    if (attr->isConstDecl && !attr->initList.empty())
-    {
-        node.attr.val.isConstexpr = true;
-        node.attr.val.value = attr->initList[0];   // 设置编译期值
-        
-        // 确保常量传播时的类型一致性
-        // 如果符号表中记录的类型与初始化值的类型不一致，需要进行类型转换
-        if (node.attr.val.value.type->getBaseType() != curType->getBaseType())
+    auto adjustConstValueType = [&](VarValue& v) {
+        if (v.type->getBaseType() == curType->getBaseType()) return;
+
+        Type_t declaredType = curType->getBaseType();
+        Type_t actualType   = v.type->getBaseType();
+
+        if (declaredType == Type_t::INT && actualType == Type_t::LL)
         {
-            // 获取符号表中记录的类型（变量的声明类型）
-            Type_t declaredType = curType->getBaseType();
-            // 获取初始化值的实际类型
-            Type_t actualType = node.attr.val.value.type->getBaseType();
-            
-            // 如果声明类型是 int，但实际值是 long long，进行安全转换
-            if (declaredType == Type_t::INT && actualType == Type_t::LL)
+            long long llValue = v.llValue;
+
+            if (llValue >= 0x80000000LL && llValue <= 0xFFFFFFFFLL)
             {
-                long long llValue = node.attr.val.value.llValue;
-                
-                // 使用与 type_infer.cpp 一致的转换逻辑
-                if (llValue >= 0x80000000LL && llValue <= 0xFFFFFFFFLL)
-                {
-                    // unsigned int 范围的值，进行补码转换
-                    int convertedValue = static_cast<int>(static_cast<unsigned int>(llValue));
-                    node.attr.val.value = VarValue(convertedValue);
-                }
-                else if (llValue >= std::numeric_limits<int>::min() && 
-                         llValue <= std::numeric_limits<int>::max())
-                {
-                    // 正常范围内的值
-                    node.attr.val.value = VarValue(static_cast<int>(llValue));
-                }
-                // 其他情况保持为 long long，让后续的类型检查处理
+                int convertedValue = static_cast<int>(static_cast<unsigned int>(llValue));
+                v = VarValue(convertedValue);
             }
-            // 如果声明类型是 long long，但实际值是 int，进行提升
-            else if (declaredType == Type_t::LL && actualType == Type_t::INT)
+            else if (llValue >= std::numeric_limits<int>::min() &&
+                     llValue <= std::numeric_limits<int>::max())
             {
-                int intValue = node.attr.val.value.intValue;
-                node.attr.val.value = VarValue(static_cast<long long>(intValue));
+                v = VarValue(static_cast<int>(llValue));
             }
         }
-        
-        return ok;
+        else if (declaredType == Type_t::LL && actualType == Type_t::INT)
+        {
+            v = VarValue(static_cast<long long>(v.intValue));
+        }
+    };
+
+    if (attr->isConstDecl && !attr->initList.empty())
+    {
+        bool     hasConstVal = false;
+        VarValue constVal;
+
+        // 无下标访问：直接使用标量常量
+        if (!node.indices || node.indices->empty())
+        {
+            constVal   = attr->initList[0];
+            hasConstVal = true;
+        }
+        else if (attr->arrayDims.size() == (node.indices ? node.indices->size() : 0))
+        {
+            // 对数组元素访问，所有下标均为 constexpr 时才能折叠
+            bool   allConstIdx = true;
+            size_t flatIndex   = 0;
+            for (size_t i = 0; i < node.indices->size(); ++i)
+            {
+                auto* idxExpr = (*(node.indices))[i];
+                if (!idxExpr || !idxExpr->attr.val.isConstexpr)
+                {
+                    allConstIdx = false;
+                    break;
+                }
+
+                int idxVal = idxExpr->attr.val.value.getInt();
+                if (idxVal < 0 || idxVal >= attr->arrayDims[i])
+                {
+                    allConstIdx = false;
+                    break;
+                }
+
+                int stride = 1;
+                for (size_t j = i + 1; j < attr->arrayDims.size(); ++j)
+                {
+                    stride *= attr->arrayDims[j];
+                }
+                flatIndex += static_cast<size_t>(idxVal) * stride;
+            }
+
+            if (allConstIdx && flatIndex < attr->initList.size())
+            {
+                constVal    = attr->initList[flatIndex];
+                hasConstVal = true;
+            }
+        }
+
+        if (hasConstVal)
+        {
+            adjustConstValueType(constVal);
+            node.attr.val.isConstexpr = true;
+            node.attr.val.value       = constVal;
+            return ok;
+        }
     }
 
     return ok;

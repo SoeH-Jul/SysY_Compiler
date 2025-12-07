@@ -212,8 +212,8 @@ bool ASTChecker::visit(VarDeclaration& node)
         {
             apply(*this, *decl->init);
             
-            // 如果是 const 且初始化器是 constexpr，先把值放进 attr.initList
-            if (attr.isConstDecl && decl->init->attr.val.isConstexpr)
+            // 如果是 const 且初始化器是 constexpr（标量），先把值放进 attr.initList
+            if (attr.isConstDecl && decl->init->attr.val.isConstexpr && attr.arrayDims.empty())
             {
                 attr.initList.clear();
                 attr.initList.push_back(decl->init->attr.val.value);
@@ -223,47 +223,74 @@ bool ASTChecker::visit(VarDeclaration& node)
                 if (attr.initList[0].type->getBaseType() != attr.type->getBaseType())
                 {
                     Type_t declaredType = attr.type->getBaseType();
-                    Type_t actualType = attr.initList[0].type->getBaseType();
-                    
-                    // 如果声明类型是 int，但初始化值是 long long，进行安全转换
+                    Type_t actualType   = attr.initList[0].type->getBaseType();
+
+                    // int <- long long
                     if (declaredType == Type_t::INT && actualType == Type_t::LL)
                     {
                         long long llValue = attr.initList[0].llValue;
-                        
-                        // 使用与 type_infer.cpp 一致的转换逻辑
+
                         if (llValue >= 0x80000000LL && llValue <= 0xFFFFFFFFLL)
                         {
-                            // unsigned int 范围的值，进行补码转换
                             int convertedValue = static_cast<int>(static_cast<unsigned int>(llValue));
-                            attr.initList[0] = VarValue(convertedValue);
+                            attr.initList[0]  = VarValue(convertedValue);
                         }
-                        else if (llValue >= std::numeric_limits<int>::min() && 
+                        else if (llValue >= std::numeric_limits<int>::min() &&
                                  llValue <= std::numeric_limits<int>::max())
                         {
-                            // 正常范围内的值
                             attr.initList[0] = VarValue(static_cast<int>(llValue));
                         }
-                        // 其他情况保持为 long long，让后续的类型检查处理
                     }
-                    // 如果声明类型是 long long，但初始化值是 int，进行提升
+                    // int <- float
+                    else if (declaredType == Type_t::INT && actualType == Type_t::FLOAT)
+                    {
+                        float fv = attr.initList[0].floatValue;
+                        attr.initList[0] = VarValue(static_cast<int>(fv));
+                    }
+                    // long long <- int
                     else if (declaredType == Type_t::LL && actualType == Type_t::INT)
                     {
                         int intValue = attr.initList[0].intValue;
                         attr.initList[0] = VarValue(static_cast<long long>(intValue));
                     }
+                    // long long <- float
+                    else if (declaredType == Type_t::LL && actualType == Type_t::FLOAT)
+                    {
+                        float fv = attr.initList[0].floatValue;
+                        attr.initList[0] = VarValue(static_cast<long long>(fv));
+                    }
+                    // float <- int/long long
+                    else if (declaredType == Type_t::FLOAT &&
+                             (actualType == Type_t::INT || actualType == Type_t::LL))
+                    {
+                        attr.initList[0] = VarValue(static_cast<float>(attr.initList[0].getInt()));
+                    }
                 }
             }
-            // 如果是全局数组且初始化器是初始化列表，展平到 attr.initList
-            else if (symTable.isGlobalScope() && !attr.arrayDims.empty())
+            // 如果是数组且初始化器是初始化列表，展平到 attr.initList
+            // 对于全局数组，总是展平；对于 const 局部数组，如果所有元素都是 constexpr，也展平
+            else if (!attr.arrayDims.empty() && 
+                     (symTable.isGlobalScope() || 
+                      (attr.isConstDecl && decl->init && 
+                       dynamic_cast<InitializerList*>(decl->init))))
             {
                 if (auto* initList = dynamic_cast<InitializerList*>(decl->init))
                 {
+                    // 计算数组总大小
+                    int totalSize = 1;
+                    for (int dim : attr.arrayDims) totalSize *= dim;
+                    
+                    // 初始化 initList 为全0
+                    attr.initList.clear();
+                    attr.initList.resize(totalSize, VarValue(0));
+                    
                     // 展平初始化列表的辅助函数
-                    std::function<void(InitializerList*, const std::vector<int>&, int, std::vector<int>&)> 
+                    // 使用 flatIndex 跟踪行优先顺序的位置
+                    std::function<void(InitializerList*, const std::vector<int>&, int, int&)> 
                         flattenInitList = [&](InitializerList* list, 
                                                const std::vector<int>& arrayDims, 
                                                int dimIndex,
-                                               std::vector<int>& currentIndices) {
+                                               int& flatIndex) {
                         if (!list || !list->init_list) return;
                         if (dimIndex >= static_cast<int>(arrayDims.size())) return;
                         
@@ -276,123 +303,229 @@ bool ASTChecker::visit(VarDeclaration& node)
                             
                             if (auto* singleInit = dynamic_cast<Initializer*>(initItem))
                             {
-                                // 单个初始化值
+                                // 单个初始化值：按行优先顺序填充
                                 if (singleInit->init_val && singleInit->init_val->attr.val.isConstexpr)
                                 {
-                                    std::vector<int> fullIndices = currentIndices;
-                                    fullIndices.push_back(itemIndex);
-                                    
-                                    // 填充剩余维度为0
-                                    while (static_cast<int>(fullIndices.size()) < static_cast<int>(arrayDims.size()))
+                                    // 从 flatIndex 计算多维索引（row-major顺序）
+                                    std::vector<int> fullIndices;
+                                    int remainingFlatIndex = flatIndex;
+                                    for (size_t i = 0; i < arrayDims.size(); i++)
                                     {
-                                        fullIndices.push_back(0);
-                                    }
-                                    
-                                    // 计算在一维数组中的位置
-                                    int flatIndex = 0;
-                                    int multiplier = 1;
-                                    for (int i = static_cast<int>(arrayDims.size()) - 1; i >= 0; --i)
-                                    {
-                                        flatIndex += fullIndices[i] * multiplier;
-                                        multiplier *= arrayDims[i];
-                                    }
-                                    
-                                    // 确保 initList 有足够的空间
-                                    int totalSize = 1;
-                                    for (int dim : arrayDims) totalSize *= dim;
-                                    while (static_cast<int>(attr.initList.size()) < totalSize)
-                                    {
-                                        attr.initList.push_back(VarValue(0));
+                                        int stride = 1;
+                                        for (size_t j = i + 1; j < arrayDims.size(); j++)
+                                        {
+                                            stride *= arrayDims[j];
+                                        }
+                                        int idx = remainingFlatIndex / stride;
+                                        remainingFlatIndex %= stride;
+                                        fullIndices.push_back(idx);
                                     }
                                     
                                     // 设置值
-                                    attr.initList[flatIndex] = singleInit->init_val->attr.val.value;
+                                    if (flatIndex < totalSize)
+                                    {
+                                        attr.initList[flatIndex] = singleInit->init_val->attr.val.value;
+                                    }
+                                    flatIndex++;
                                 }
                             }
                             else if (auto* nestedList = dynamic_cast<InitializerList*>(initItem))
                             {
-                                // 嵌套初始化列表：递归处理
-                                std::vector<int> newIndices = currentIndices;
-                                newIndices.push_back(itemIndex);
-                                
-                                // 检查下一维是否是倒数第二维，且嵌套列表包含标量值
-                                int nextDimIndex = dimIndex + 1;
-                                bool isSecondLastDim = (nextDimIndex == static_cast<int>(arrayDims.size()) - 2);
-                                bool containsScalars = false;
-                                if (isSecondLastDim && nestedList->init_list)
+                                // 嵌套初始化列表：递归处理下一维
+                                // 计算当前 flatIndex 对应的行索引
+                                int rowIndexForNestedList = itemIndex;
+                                if (dimIndex + 1 < static_cast<int>(arrayDims.size()))
                                 {
-                                    for (auto* nestedItem : *(nestedList->init_list))
+                                    int elementsInSubArray = 1;
+                                    for (int i = dimIndex + 1; i < static_cast<int>(arrayDims.size()); i++)
                                     {
-                                        if (dynamic_cast<Initializer*>(nestedItem))
-                                        {
-                                            containsScalars = true;
-                                            break;
-                                        }
+                                        elementsInSubArray *= arrayDims[i];
                                     }
+                                    // 从 flatIndex 计算当前应该在第几行
+                                    rowIndexForNestedList = flatIndex / elementsInSubArray;
                                 }
                                 
-                                if (isSecondLastDim && containsScalars)
+                                // 构建 newIndices（用于计算嵌套列表的起始位置）
+                                std::vector<int> newIndices;
+                                int remainingFlatIndex = flatIndex;
+                                for (size_t i = 0; i < static_cast<size_t>(dimIndex + 1) && i < arrayDims.size(); i++)
                                 {
-                                    // 倒数第二维且包含标量值：处理每个标量值作为最后一维的初始值
-                                    if (nestedList->init_list)
+                                    int stride = 1;
+                                    for (size_t j = i + 1; j < arrayDims.size(); j++)
                                     {
-                                        int lastDimIndex = 0;
-                                        int lastDimSize = arrayDims.back();
-                                        for (auto* nestedItem : *(nestedList->init_list))
+                                        stride *= arrayDims[j];
+                                    }
+                                    int idx = remainingFlatIndex / stride;
+                                    remainingFlatIndex %= stride;
+                                    newIndices.push_back(idx);
+                                }
+                                // 确保 newIndices 有正确的长度
+                                while (static_cast<int>(newIndices.size()) < dimIndex + 1)
+                                {
+                                    newIndices.push_back(0);
+                                }
+                                newIndices[dimIndex] = rowIndexForNestedList;
+                                
+                                itemIndex = rowIndexForNestedList + 1;
+                                
+                                // 检查是否是空初始化列表 {}
+                                if (!nestedList->init_list || nestedList->init_list->empty())
+                                {
+                                    // 空列表：跳过该子数组的所有元素（已初始化为0）
+                                    if (dimIndex + 1 < static_cast<int>(arrayDims.size()))
+                                    {
+                                        int elementsInSubArray = 1;
+                                        for (int i = dimIndex + 1; i < static_cast<int>(arrayDims.size()); i++)
                                         {
-                                            if (lastDimIndex >= lastDimSize) break;
-                                            
-                                            if (auto* nestedSingleInit = dynamic_cast<Initializer*>(nestedItem))
-                                            {
-                                                if (nestedSingleInit->init_val && nestedSingleInit->init_val->attr.val.isConstexpr)
-                                                {
-                                                    std::vector<int> fullIndices = newIndices;
-                                                    fullIndices.push_back(0);  // 当前维度的最后一个索引
-                                                    fullIndices.push_back(lastDimIndex);  // 最后一维的索引
-                                                    
-                                                    // 计算在一维数组中的位置
-                                                    int flatIndex = 0;
-                                                    int multiplier = 1;
-                                                    for (int i = static_cast<int>(arrayDims.size()) - 1; i >= 0; --i)
-                                                    {
-                                                        flatIndex += fullIndices[i] * multiplier;
-                                                        multiplier *= arrayDims[i];
-                                                    }
-                                                    
-                                                    // 确保 initList 有足够的空间
-                                                    int totalSize = 1;
-                                                    for (int dim : arrayDims) totalSize *= dim;
-                                                    while (static_cast<int>(attr.initList.size()) < totalSize)
-                                                    {
-                                                        attr.initList.push_back(VarValue(0));
-                                                    }
-                                                    
-                                                    // 设置值
-                                                    attr.initList[flatIndex] = nestedSingleInit->init_val->attr.val.value;
-                                                }
-                                            }
-                                            else if (auto* deeperNestedList = dynamic_cast<InitializerList*>(nestedItem))
-                                            {
-                                                // 更深层的嵌套列表：递归处理
-                                                flattenInitList(deeperNestedList, arrayDims, dimIndex + 1, newIndices);
-                                            }
-                                            lastDimIndex++;
+                                            elementsInSubArray *= arrayDims[i];
                                         }
+                                        
+                                        // 计算该嵌套列表在 row-major 顺序中的起始位置
+                                        int rowStartFlatIndex = 0;
+                                        for (size_t i = 0; i < newIndices.size(); i++)
+                                        {
+                                            int stride = 1;
+                                            for (size_t j = i + 1; j < arrayDims.size(); j++)
+                                            {
+                                                stride *= arrayDims[j];
+                                            }
+                                            rowStartFlatIndex += newIndices[i] * stride;
+                                        }
+                                        int rowEndFlatIndex = rowStartFlatIndex + elementsInSubArray;
+                                        flatIndex = rowEndFlatIndex;
                                     }
                                 }
                                 else
                                 {
-                                    // 正常递归处理
-                                    flattenInitList(nestedList, arrayDims, dimIndex + 1, newIndices);
+                                    // 检查下一维是否是倒数第二维，且嵌套列表包含标量值
+                                    int nextDimIndex = dimIndex + 1;
+                                    bool isSecondLastDim = (nextDimIndex == static_cast<int>(arrayDims.size()) - 2);
+                                    bool containsScalars = false;
+                                    if (isSecondLastDim && nestedList->init_list)
+                                    {
+                                        for (auto* nestedItem : *(nestedList->init_list))
+                                        {
+                                            if (dynamic_cast<Initializer*>(nestedItem))
+                                            {
+                                                containsScalars = true;
+                                                break;
+                                            }
+                                        }
+                                    }
+                                    
+                                    if (isSecondLastDim && containsScalars)
+                                    {
+                                        // 倒数第二维且包含标量值：处理每个标量值作为最后一维的初始值
+                                        if (nestedList->init_list)
+                                        {
+                                            int lastDimIndex = 0;
+                                            int lastDimSize = arrayDims.back();
+                                            for (auto* nestedItem : *(nestedList->init_list))
+                                            {
+                                                if (lastDimIndex >= lastDimSize) break;
+                                                
+                                                if (auto* nestedSingleInit = dynamic_cast<Initializer*>(nestedItem))
+                                                {
+                                                    if (nestedSingleInit->init_val && nestedSingleInit->init_val->attr.val.isConstexpr)
+                                                    {
+                                                        // 构建完整索引：newIndices + 0 + lastDimIndex
+                                                        std::vector<int> fullIndices = newIndices;
+                                                        fullIndices.push_back(0);  // 当前维度的索引（对于[1]维度，总是0）
+                                                        fullIndices.push_back(lastDimIndex);  // 最后一维的索引
+                                                        
+                                                        // 计算在一维数组中的位置
+                                                        int flatIdx = 0;
+                                                        for (size_t i = 0; i < fullIndices.size(); i++)
+                                                        {
+                                                            int stride = 1;
+                                                            for (size_t j = i + 1; j < arrayDims.size(); j++)
+                                                            {
+                                                                stride *= arrayDims[j];
+                                                            }
+                                                            flatIdx += fullIndices[i] * stride;
+                                                        }
+                                                        
+                                                        // 设置值
+                                                        if (flatIdx < totalSize)
+                                                        {
+                                                            attr.initList[flatIdx] = nestedSingleInit->init_val->attr.val.value;
+                                                        }
+                                                    }
+                                                }
+                                                else if (auto* deeperNestedList = dynamic_cast<InitializerList*>(nestedItem))
+                                                {
+                                                    // 更深层的嵌套列表：递归处理
+                                                    flattenInitList(deeperNestedList, arrayDims, dimIndex + 1, flatIndex);
+                                                }
+                                                lastDimIndex++;
+                                            }
+                                            
+                                            // 更新 flatIndex：该嵌套列表消耗整个子数组
+                                            if (dimIndex + 1 < static_cast<int>(arrayDims.size()))
+                                            {
+                                                int elementsInSubArray = 1;
+                                                for (int i = dimIndex + 1; i < static_cast<int>(arrayDims.size()); i++)
+                                                {
+                                                    elementsInSubArray *= arrayDims[i];
+                                                }
+                                                
+                                                int rowStartFlatIndex = 0;
+                                                for (size_t i = 0; i < newIndices.size(); i++)
+                                                {
+                                                    int stride = 1;
+                                                    for (size_t j = i + 1; j < arrayDims.size(); j++)
+                                                    {
+                                                        stride *= arrayDims[j];
+                                                    }
+                                                    rowStartFlatIndex += newIndices[i] * stride;
+                                                }
+                                                
+                                                int rowEndFlatIndex = rowStartFlatIndex + elementsInSubArray;
+                                                flatIndex = rowEndFlatIndex;
+                                            }
+                                        }
+                                    }
+                                    else
+                                    {
+                                        // 正常递归处理嵌套列表
+                                        flattenInitList(nestedList, arrayDims, dimIndex + 1, flatIndex);
+                                        
+                                        // 嵌套列表代表一个行/子数组，处理完后需要更新 flatIndex
+                                        // 使其指向该行/子数组结束后的下一个位置
+                                        if (dimIndex + 1 < static_cast<int>(arrayDims.size()))
+                                        {
+                                            int elementsInSubArray = 1;
+                                            for (int i = dimIndex + 1; i < static_cast<int>(arrayDims.size()); i++)
+                                            {
+                                                elementsInSubArray *= arrayDims[i];
+                                            }
+                                            
+                                            // 计算该嵌套列表在 row-major 顺序中的起始位置
+                                            int rowStartFlatIndex = 0;
+                                            for (size_t i = 0; i < newIndices.size(); i++)
+                                            {
+                                                int stride = 1;
+                                                for (size_t j = i + 1; j < arrayDims.size(); j++)
+                                                {
+                                                    stride *= arrayDims[j];
+                                                }
+                                                rowStartFlatIndex += newIndices[i] * stride;
+                                            }
+                                            
+                                            // flatIndex 应该指向这个子数组的结束位置
+                                            // 即使嵌套列表只初始化了部分元素，它仍然消耗整个子数组
+                                            int rowEndFlatIndex = rowStartFlatIndex + elementsInSubArray;
+                                            flatIndex = rowEndFlatIndex;
+                                        }
+                                    }
                                 }
                             }
-                            itemIndex++;
                         }
                     };
                     
                     // 开始展平初始化列表
-                    std::vector<int> startIndices;
-                    flattenInitList(initList, attr.arrayDims, 0, startIndices);
+                    int flatIndex = 0;
+                    flattenInitList(initList, attr.arrayDims, 0, flatIndex);
                 }
             }
         }
@@ -553,11 +686,34 @@ bool ASTChecker::visit(VarDeclaration& node)
             // 把 const 的编译期值写回符号表，方便后面当成 constexpr 使用
             if (attr.isConstDecl && decl->init->attr.val.isConstexpr)
             {
+                auto convertConstVal = [&](VarValue v, Type* targetType) {
+                    Type_t declaredType = targetType->getBaseType();
+                    Type_t actualType   = v.type->getBaseType();
+                    if (declaredType == actualType) return v;
+
+                    if (declaredType == Type_t::INT)
+                    {
+                        if (actualType == Type_t::LL) return VarValue(static_cast<int>(v.llValue));
+                        if (actualType == Type_t::FLOAT) return VarValue(static_cast<int>(v.floatValue));
+                    }
+                    else if (declaredType == Type_t::LL)
+                    {
+                        if (actualType == Type_t::INT) return VarValue(static_cast<long long>(v.intValue));
+                        if (actualType == Type_t::FLOAT) return VarValue(static_cast<long long>(v.floatValue));
+                    }
+                    else if (declaredType == Type_t::FLOAT)
+                    {
+                        if (actualType == Type_t::INT || actualType == Type_t::LL)
+                            return VarValue(static_cast<float>(v.getInt()));
+                    }
+                    return v;
+                };
+
                 VarAttr* record = symTable.getSymbol(entry);
                 if (record)
                 {
                     record->initList.clear();
-                    record->initList.push_back(decl->init->attr.val.value);
+                    record->initList.push_back(convertConstVal(decl->init->attr.val.value, attr.type));
                 }
             }
         }

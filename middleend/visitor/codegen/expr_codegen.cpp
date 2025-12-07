@@ -81,14 +81,9 @@ namespace ME
             // 访问所有下标表达式
             std::vector<Operand*> indexOps;
             
-            // 对于全局数组，需要先添加一个0索引（从指针到数组的第一个元素）
-            if (isGlobal && !arrayDims.empty())
-            {
-                indexOps.push_back(getImmeI32Operand(0));
-            }
             // 对于局部数组，需要区分数组参数和局部数组
             // 数组参数：alloca存储的是指针（PTR类型），需要先load
-            // 局部数组：alloca直接分配数组，需要添加第一个索引0
+            // 局部数组：alloca直接分配数组
             bool isArrayParam = false;
             std::vector<int> paramKnownDims;
             if (!isGlobal && !arrayDims.empty())
@@ -107,11 +102,6 @@ namespace ME
                     {
                         paramKnownDims.assign(arrayDims.begin() + 1, arrayDims.end());
                     }
-                }
-                else
-                {
-                    // 对于局部数组（不是数组参数），需要添加第一个索引0
-                    indexOps.push_back(getImmeI32Operand(0));
                 }
             }
             
@@ -274,6 +264,19 @@ namespace ME
                 {
                     gepDims.erase(gepDims.begin());
                 }
+
+                // 普通数组需要在最前面加上0，定位到当前对象内部
+                if (!isArrayParam && !gepDims.empty())
+                {
+                    indexOps.insert(indexOps.begin(), getImmeI32Operand(0));
+                }
+                // 数组衰变：如果索引数量不足以落到标量元素，补一个末尾0获取该子数组的起始元素地址
+                if (!node.isLval && !isArrayParam && !gepDims.empty() &&
+                    indexOps.size() <= gepDims.size())
+                {
+                    indexOps.push_back(getImmeI32Operand(0));
+                }
+
                 size_t gepReg = getNewRegId();
                 GEPInst* gepInst = createGEP_I32Inst(varType, basePtr, gepDims, indexOps, gepReg);
                 insert(gepInst);
@@ -1081,10 +1084,6 @@ namespace ME
                                         {
                                             size_t gepReg = getNewRegId();
                                             std::vector<Operand*> indexOps;
-                                            // 对于多维数组，索引顺序应该是：先处理已有的索引
-                                            // 注意：对于数组切片传递，我们不应该为未指定的维度添加0索引，
-                                            // 因为我们要传递的是子数组指针，而不是标量元素
-                                            
                                             // 先处理已有的索引
                                             if (lvalArg->indices && !lvalArg->indices->empty())
                                             {
@@ -1106,10 +1105,14 @@ namespace ME
                                                     indexOps.push_back(getRegOperand(idxReg));
                                                 }
                                             }
+                                            // 加上数组对象的起始索引0
+                                            indexOps.insert(indexOps.begin(), getImmeI32Operand(0));
+                                            // 如果索引数量仍不足以落到标量元素，补一个0实现数组衰变
+                                            if (indexOps.size() <= dims.size())
+                                            {
+                                                indexOps.push_back(getImmeI32Operand(0));
+                                            }
                                             
-                                            // 对于数组切片传递，使用完整的数组维度信息
-                                            // 对于多维数组的GEP，索引的数量应该等于我们想要访问的维度数+1（第一个0索引）
-                                            // 如果我们传递了n个索引，那么应该使用完整的数组维度信息，GEP会返回一个(m-n)维数组的指针
                                             GEPInst* gepInst = createGEP_I32Inst(varType, arrayPtr, dims, indexOps, gepReg);
                                             insert(gepInst);
                                             arrayPtr = getRegOperand(gepReg);
@@ -1140,10 +1143,6 @@ namespace ME
                                             // 对于局部数组，第一个索引应该是0（从指针到数组的第一个元素）
                                             indexOps.push_back(getImmeI32Operand(0));
                                             
-                                            // 对于多维数组，索引顺序应该是：先处理已有的索引
-                                            // 注意：对于数组切片传递，我们不应该为未指定的维度添加0索引，
-                                            // 因为我们要传递的是子数组指针，而不是标量元素
-                                            
                                             // 先处理已有的索引
                                             if (lvalArg->indices && !lvalArg->indices->empty())
                                             {
@@ -1166,9 +1165,11 @@ namespace ME
                                                 }
                                             }
                                             
-                                            // 对于数组切片传递，使用完整的数组维度信息
-                                            // 对于多维数组的GEP，索引的数量应该等于我们想要访问的维度数+1（第一个0索引）
-                                            // 如果我们传递了n个索引，那么应该使用完整的数组维度信息，GEP会返回一个(m-n)维数组的指针
+                                            // 数组衰变：如果索引数量仍不足以落到标量元素，补一个0获取子数组起始元素地址
+                                            if (indexOps.size() <= dims.size())
+                                            {
+                                                indexOps.push_back(getImmeI32Operand(0));
+                                            }
                                             GEPInst* gepInst = createGEP_I32Inst(varType, arrayPtr, dims, indexOps, gepReg);
                                             insert(gepInst);
                                             arrayPtr = getRegOperand(gepReg);
@@ -1205,19 +1206,20 @@ namespace ME
                                     FE::AST::VarAttr attr = glbSymbols.at(entry);
                                     DataType varType = convert(attr.type);
                                     std::vector<int> dims = attr.arrayDims;
-                                    if (!dims.empty())
-                                    {
-                                        // 对于多维全局数组，需要为每个维度添加0索引以获取第一个元素的指针
-                                        size_t gepReg = getNewRegId();
-                                        std::vector<Operand*> indexOps;
-                                        for (size_t i = 0; i < dims.size(); i++)
+                                        if (!dims.empty())
                                         {
-                                            indexOps.push_back(getImmeI32Operand(0));
+                                            // 为每个维度添加0索引，额外再加一个0实现数组衰变到元素指针
+                                            size_t gepReg = getNewRegId();
+                                            std::vector<Operand*> indexOps;
+                                            indexOps.push_back(getImmeI32Operand(0));  // 对象起点
+                                            for (size_t i = 0; i < dims.size(); i++)
+                                            {
+                                                indexOps.push_back(getImmeI32Operand(0));
+                                            }
+                                            GEPInst* gepInst = createGEP_I32Inst(varType, arrayPtr, dims, indexOps, gepReg);
+                                            insert(gepInst);
+                                            arrayPtr = getRegOperand(gepReg);
                                         }
-                                        GEPInst* gepInst = createGEP_I32Inst(varType, arrayPtr, dims, indexOps, gepReg);
-                                        insert(gepInst);
-                                        arrayPtr = getRegOperand(gepReg);
-                                    }
                                 }
                             }
                             else

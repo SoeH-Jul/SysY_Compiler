@@ -259,11 +259,9 @@ namespace ME
                     }
                     else if (auto* initList = dynamic_cast<FE::AST::InitializerList*>(declarator->init))
                     {
-                        // 数组初始化列表
-                        // 对于局部数组，我们需要逐个元素初始化
+                        // 数组初始化列表：先整体清零，再按行优先顺序写入显式初始化项
                         if (initList->init_list)
                         {
-                            // 计算数组维度
                             std::vector<int> dims;
                             if (lval->indices)
                             {
@@ -271,596 +269,126 @@ namespace ME
                                 {
                                     if (idxExpr && idxExpr->attr.val.isConstexpr)
                                     {
-                                        int dim = idxExpr->attr.val.value.getInt();
-                                        dims.push_back(dim);
+                                        dims.push_back(idxExpr->attr.val.value.getInt());
                                     }
                                 }
                             }
 
-                            // 检查是否是空初始化列表 {}
-                            if (initList->init_list->empty())
+                            int totalElements = 1;
+                            for (int dim : dims) totalElements *= dim;
+
+                            // 先将数组全部置零，保证未显式赋值的元素符合默认初始化规则
+                            if (totalElements > 0)
                             {
-                                // 空初始化列表：需要显式零初始化所有元素
-                                // 计算数组总元素数
-                                int totalElements = 1;
-                                for (int dim : dims)
+                                int elementSize = (varType == DataType::F32) ? 4 : 4;
+                                int totalBytes  = totalElements * elementSize;
+
+                                CallInst::argList args;
+                                args.push_back({DataType::PTR, getRegOperand(ptrReg)});
+                                args.push_back({DataType::I8, getImmeI32Operand(0)});
+                                args.push_back({DataType::I32, getImmeI32Operand(totalBytes)});
+                                args.push_back({DataType::I1, getImmeI32Operand(0)});
+                                insert(createCallInst(DataType::VOID, "llvm.memset.p0.i32", args));
+                            }
+
+                            // 辅助：将行优先下标展开为各维度索引
+                            auto flatToIndices = [&](int flat) {
+                                std::vector<int> indices;
+                                int remaining = flat;
+                                for (size_t dimIdx = 0; dimIdx < dims.size(); ++dimIdx)
                                 {
-                                    totalElements *= dim;
+                                    int stride = 1;
+                                    for (size_t j = dimIdx + 1; j < dims.size(); ++j) stride *= dims[j];
+                                    int idx = (stride == 0) ? 0 : remaining / stride;
+                                    remaining = (stride == 0) ? 0 : remaining % stride;
+                                    indices.push_back(idx);
                                 }
-                                
-                                // 对于大数组（>100个元素），使用llvm.memset批量初始化
-                                // 对于小数组，逐个初始化以避免不必要的函数调用开销
-                                const int MEMSET_THRESHOLD = 100;
-                                if (totalElements > MEMSET_THRESHOLD)
+                                return indices;
+                            };
+
+                            // 辅助：在指定行优先位置写入一个初始化表达式
+                            auto storeValueAtFlatIndex = [&](FE::AST::ExprNode* expr, int flatIndex) {
+                                if (!expr || dims.empty()) return;
+
+                                std::vector<int> indices = flatToIndices(flatIndex);
+                                size_t           elemPtrReg = getNewRegId();
+                                std::vector<Operand*> gepIndices;
+                                gepIndices.push_back(getImmeI32Operand(0));
+                                for (int idx : indices)
                                 {
-                                    // 使用llvm.memset批量零初始化
-                                    // llvm.memset.p0.i32(ptr, i8 0, i32 size, i1 false)
-                                    int elementSize = (varType == DataType::F32) ? 4 : 4; // i32和f32都是4字节
-                                    int totalBytes = totalElements * elementSize;
-                                    
-                                    CallInst::argList args;
-                                    args.push_back({DataType::PTR, getRegOperand(ptrReg)});
-                                    args.push_back({DataType::I8, getImmeI32Operand(0)});
-                                    args.push_back({DataType::I32, getImmeI32Operand(totalBytes)});
-                                    args.push_back({DataType::I1, getImmeI32Operand(0)});
-                                    
-                                    CallInst* memsetCall = createCallInst(DataType::VOID, "llvm.memset.p0.i32", args);
-                                    insert(memsetCall);
+                                    size_t idxReg = getNewRegId();
+                                    insert(createArithmeticI32Inst_ImmeAll(Operator::ADD, idx, 0, idxReg));
+                                    gepIndices.push_back(getRegOperand(idxReg));
                                 }
-                                else
+                                insert(createGEP_I32Inst(varType, getRegOperand(ptrReg), dims, gepIndices, elemPtrReg));
+
+                                auto emitStore = [&](Operand* valueOp) {
+                                    insert(createStoreInst(varType, valueOp, getRegOperand(elemPtrReg)));
+                                };
+
+                                if (expr->attr.val.isConstexpr)
                                 {
-                                    // 小数组：逐个初始化
-                                    Operand* zeroVal;
+                                    auto& val = expr->attr.val.value;
                                     if (varType == DataType::F32)
                                     {
-                                        zeroVal = getImmeF32Operand(0.0f);
+                                        if (val.type == FE::AST::floatType)
+                                            emitStore(getImmeF32Operand(val.getFloat()));
+                                        else
+                                            emitStore(getImmeF32Operand(static_cast<float>(val.getInt())));
                                     }
                                     else
                                     {
-                                        zeroVal = getImmeI32Operand(0);
-                                    }
-                                    
-                                    // 使用循环零初始化所有元素
-                                    for (int i = 0; i < totalElements; i++)
-                                    {
-                                        // 计算当前元素的索引（row-major顺序）
-                                        std::vector<int> indices;
-                                        int remaining = i;
-                                        for (size_t dimIdx = 0; dimIdx < dims.size(); dimIdx++)
-                                        {
-                                            int stride = 1;
-                                            for (size_t j = dimIdx + 1; j < dims.size(); j++)
-                                            {
-                                                stride *= dims[j];
-                                            }
-                                            int idx = remaining / stride;
-                                            remaining %= stride;
-                                            indices.push_back(idx);
-                                        }
-                                        
-                                        // 生成GEP指令获取元素地址
-                                        size_t elemPtrReg = getNewRegId();
-                                        std::vector<Operand*> gepIndices;
-                                        gepIndices.push_back(getImmeI32Operand(0));
-                                        
-                                        for (int idx : indices)
-                                        {
-                                            size_t idxReg = getNewRegId();
-                                            ArithmeticInst* idxInst = 
-                                                createArithmeticI32Inst_ImmeAll(Operator::ADD, idx, 0, idxReg);
-                                            insert(idxInst);
-                                            gepIndices.push_back(getRegOperand(idxReg));
-                                        }
-                                        
-                                        GEPInst* gepInst = createGEP_I32Inst(varType, getRegOperand(ptrReg), dims, gepIndices, elemPtrReg);
-                                        insert(gepInst);
-                                        
-                                        // 存储零值
-                                        StoreInst* storeInst = createStoreInst(varType, zeroVal, getRegOperand(elemPtrReg));
-                                        insert(storeInst);
+                                        emitStore(getImmeI32Operand(val.getInt()));
                                     }
                                 }
-                            }
-                            else
-                            {
-                                // 递归处理初始化列表的辅助函数
-                            // 参数：初始化列表、数组维度、当前维度索引、当前各维度的索引值
-                            std::function<void(FE::AST::InitializerList*, const std::vector<int>&, int, std::vector<int>&, int&)> 
-                                processInitList = [&](FE::AST::InitializerList* list, 
-                                                      const std::vector<int>& arrayDims, 
-                                                      int dimIndex,
-                                                      std::vector<int>& currentIndices,
-                                                      int& flatIndex) {
-                                if (!list || !list->init_list) return;
-                                if (dimIndex >= static_cast<int>(arrayDims.size())) return;
-                                
-                                int currentDim = arrayDims[dimIndex];
-                                int itemIndex = 0;
-                                
-                                for (auto* initItem : *(list->init_list))
+                                else
                                 {
-                                    if (itemIndex >= currentDim) break;
-                                    
-                                    if (auto* singleInit = dynamic_cast<FE::AST::Initializer*>(initItem))
+                                    size_t regBefore = getMaxReg();
+                                    apply(*this, *expr, m);
+                                    size_t resultReg = getMaxReg();
+                                    if (resultReg <= regBefore) ERROR("Expression did not generate result register");
+
+                                    DataType exprType = convert(expr->attr.val.value.type);
+                                    if (exprType != varType)
                                     {
-                                        // 单个初始化值
-                                        if (singleInit->init_val)
-                                        {
-                                            // 构建完整的索引列表
-                                            std::vector<int> fullIndices;
-                                            
-                                            // 对于标量值，始终使用 row-major 顺序计算索引
-                                            // 这样即使存在嵌套列表，标量也能正确填充
-                                            int remainingFlatIndex = flatIndex;
-                                            for (size_t i = 0; i < arrayDims.size(); i++)
-                                            {
-                                                int stride = 1;
-                                                for (size_t j = i + 1; j < arrayDims.size(); j++)
-                                                {
-                                                    stride *= arrayDims[j];
-                                                }
-                                                int idx = remainingFlatIndex / stride;
-                                                remainingFlatIndex %= stride;
-                                                fullIndices.push_back(idx);
-                                            }
-                                            flatIndex++;
-                                            
-                                            // 生成GEP指令获取元素地址
-                                            size_t elemPtrReg = getNewRegId();
-                                            std::vector<Operand*> gepIndices;
-                                            gepIndices.push_back(getImmeI32Operand(0));
-                                            
-                                            for (int idx : fullIndices)
-                                            {
-                                                size_t idxReg = getNewRegId();
-                                                ArithmeticInst* idxInst = 
-                                                    createArithmeticI32Inst_ImmeAll(Operator::ADD, idx, 0, idxReg);
-                                                insert(idxInst);
-                                                gepIndices.push_back(getRegOperand(idxReg));
-                                            }
-                                            
-                                            GEPInst* gepInst = createGEP_I32Inst(varType, getRegOperand(ptrReg), arrayDims, gepIndices, elemPtrReg);
-                                            insert(gepInst);
-                                            
-                                            // 处理初始化值
-                                            if (singleInit->init_val->attr.val.isConstexpr)
-                                            {
-                                                auto& val = singleInit->init_val->attr.val.value;
-                                                Operand* initVal;
-                                                if (val.type == FE::AST::intType || val.type == FE::AST::llType ||
-                                                    val.type == FE::AST::boolType)
-                                                {
-                                                    initVal = getImmeI32Operand(val.getInt());
-                                                }
-                                                else if (val.type == FE::AST::floatType)
-                                                {
-                                                    initVal = getImmeF32Operand(val.getFloat());
-                                                }
-                                                else
-                                                {
-                                                    ERROR("Unsupported initialization type");
-                                                }
-                                                StoreInst* storeInst = createStoreInst(varType, initVal, getRegOperand(elemPtrReg));
-                                                insert(storeInst);
-                                            }
-                                            else
-                                            {
-                                                size_t regBefore = getMaxReg();
-                                                apply(*this, *(singleInit->init_val), m);
-                                                size_t regAfter = getMaxReg();
-                                                
-                                                if (regAfter > regBefore)
-                                                {
-                                                    size_t resultReg = regAfter;
-                                                    DataType exprType = convert(singleInit->init_val->attr.val.value.type);
-                                                    if (exprType != varType)
-                                                    {
-                                                        auto convertInsts = createTypeConvertInst(exprType, varType, resultReg);
-                                                        for (auto* inst : convertInsts)
-                                                        {
-                                                            insert(inst);
-                                                        }
-                                                        resultReg = getMaxReg();
-                                                    }
-                                                    StoreInst* storeInst = createStoreInst(varType, resultReg, getRegOperand(elemPtrReg));
-                                                    insert(storeInst);
-                                                }
-                                                else
-                                                {
-                                                    ERROR("Expression did not generate result register");
-                                                }
-                                            }
-                                        }
-                                        // 对于标量值，无论是否有嵌套列表，都使用 flatIndex 跟踪位置
-                                        // itemIndex 主要用于限制当前维度的处理范围
-                                        // 当存在嵌套列表时，嵌套列表会自己递增 itemIndex
-                                        // 标量值不递增 itemIndex，因为它们按 row-major 顺序填充
+                                        auto convertInsts = createTypeConvertInst(exprType, varType, resultReg);
+                                        for (auto* inst : convertInsts) insert(inst);
+                                        resultReg = getMaxReg();
                                     }
-                                    else if (auto* nestedList = dynamic_cast<FE::AST::InitializerList*>(initItem))
-                                    {
-                                        // 嵌套初始化列表：递归处理下一维
-                                        std::vector<int> newIndices = currentIndices;
-                                        
-                                        // 对于混合格式（标量+嵌套列表），嵌套列表应该从当前 flatIndex 对应的行开始
-                                        // 计算当前 flatIndex 对应的行索引
-                                        int rowIndexForNestedList = itemIndex;
-                                        if (dimIndex + 1 < static_cast<int>(arrayDims.size()))
-                                        {
-                                            int elementsInSubArray = 1;
-                                            for (int i = dimIndex + 1; i < static_cast<int>(arrayDims.size()); i++)
-                                            {
-                                                elementsInSubArray *= arrayDims[i];
-                                            }
-                                            // 从 flatIndex 计算当前应该在第几行
-                                            rowIndexForNestedList = flatIndex / elementsInSubArray;
-                                        }
-                                        newIndices.push_back(rowIndexForNestedList);
-                                        itemIndex = rowIndexForNestedList + 1;
-                                        
-                                        // 检查是否是空初始化列表 {}
-                                        if (!nestedList->init_list || nestedList->init_list->empty())
-                                        {
-                                            // 空初始化列表：将该子数组的所有元素初始化为0
-                                            int elementsInSubArray = 1;
-                                            for (int i = dimIndex + 1; i < static_cast<int>(arrayDims.size()); i++)
-                                            {
-                                                elementsInSubArray *= arrayDims[i];
-                                            }
-                                            
-                                            Operand* zeroVal;
-                                            if (varType == DataType::F32)
-                                            {
-                                                zeroVal = getImmeF32Operand(0.0f);
-                                            }
-                                            else
-                                            {
-                                                zeroVal = getImmeI32Operand(0);
-                                            }
-                                            
-                                            // 零初始化该子数组的所有元素
-                                            for (int i = 0; i < elementsInSubArray; i++)
-                                            {
-                                                // 计算当前元素在子数组中的索引
-                                                std::vector<int> subIndices;
-                                                int remaining = i;
-                                                for (int subDimIdx = dimIndex + 1; subDimIdx < static_cast<int>(arrayDims.size()); subDimIdx++)
-                                                {
-                                                    int stride = 1;
-                                                    for (int j = subDimIdx + 1; j < static_cast<int>(arrayDims.size()); j++)
-                                                    {
-                                                        stride *= arrayDims[j];
-                                                    }
-                                                    int idx = remaining / stride;
-                                                    remaining %= stride;
-                                                    subIndices.push_back(idx);
-                                                }
-                                                
-                                                // 构建完整的索引列表
-                                                std::vector<int> fullIndices = newIndices;
-                                                fullIndices.insert(fullIndices.end(), subIndices.begin(), subIndices.end());
-                                                
-                                                // 生成GEP指令获取元素地址
-                                                size_t elemPtrReg = getNewRegId();
-                                                std::vector<Operand*> gepIndices;
-                                                gepIndices.push_back(getImmeI32Operand(0));
-                                                
-                                                for (int idx : fullIndices)
-                                                {
-                                                    size_t idxReg = getNewRegId();
-                                                    ArithmeticInst* idxInst = 
-                                                        createArithmeticI32Inst_ImmeAll(Operator::ADD, idx, 0, idxReg);
-                                                    insert(idxInst);
-                                                    gepIndices.push_back(getRegOperand(idxReg));
-                                                }
-                                                
-                                                GEPInst* gepInst = createGEP_I32Inst(varType, getRegOperand(ptrReg), arrayDims, gepIndices, elemPtrReg);
-                                                insert(gepInst);
-                                                
-                                                // 存储零值
-                                                StoreInst* storeInst = createStoreInst(varType, zeroVal, getRegOperand(elemPtrReg));
-                                                insert(storeInst);
-                                            }
-                                            
-                                            // 更新 flatIndex 指向该子数组结束后的下一个位置
-                                            if (dimIndex + 1 < static_cast<int>(arrayDims.size()))
-                                            {
-                                                int rowStartFlatIndex = 0;
-                                                if (!newIndices.empty())
-                                                {
-                                                    for (size_t i = 0; i < newIndices.size(); i++)
-                                                    {
-                                                        int stride = 1;
-                                                        for (size_t j = i + 1; j < arrayDims.size(); j++)
-                                                        {
-                                                            stride *= arrayDims[j];
-                                                        }
-                                                        rowStartFlatIndex += newIndices[i] * stride;
-                                                    }
-                                                }
-                                                int rowEndFlatIndex = rowStartFlatIndex + elementsInSubArray;
-                                                flatIndex = rowEndFlatIndex;
-                                            }
-                                            continue;  // 跳过后续处理
-                                        }
-                                        
-                                        // 检查下一维是否是倒数第二维，且嵌套列表包含标量值
-                                        int nextDimIndex = dimIndex + 1;
-                                        bool isSecondLastDim = (nextDimIndex == static_cast<int>(arrayDims.size()) - 2);
-                                        bool containsScalars = false;
-                                        if (isSecondLastDim && nestedList->init_list)
-                                        {
-                                            for (auto* nestedItem : *(nestedList->init_list))
-                                            {
-                                                if (dynamic_cast<FE::AST::Initializer*>(nestedItem))
-                                                {
-                                                    containsScalars = true;
-                                                    break;
-                                                }
-                                            }
-                                        }
-                                        
-                                        if (isSecondLastDim && containsScalars)
-                                        {
-                                            // 倒数第二维且包含标量值：处理每个标量值作为最后一维的初始值
-                                            if (nestedList->init_list)
-                                            {
-                                                int lastDimIndex = 0;
-                                                int lastDimSize = arrayDims.back();
-                                                for (auto* nestedItem : *(nestedList->init_list))
-                                                {
-                                                    if (lastDimIndex >= lastDimSize) break;
-                                                    
-                                                    if (auto* nestedSingleInit = dynamic_cast<FE::AST::Initializer*>(nestedItem))
-                                                    {
-                                                        // 标量值：作为最后一维的初始值
-                                                        if (nestedSingleInit->init_val)
-                                                        {
-                                                            std::vector<int> fullIndices = newIndices;
-                                                            fullIndices.push_back(0);  // 当前维度的最后一个索引（对于[1]维度，总是0）
-                                                            fullIndices.push_back(lastDimIndex);  // 最后一维的索引
-                                                            
-                                                            // 生成GEP指令
-                                                            size_t elemPtrReg = getNewRegId();
-                                                            std::vector<Operand*> gepIndices;
-                                                            gepIndices.push_back(getImmeI32Operand(0));
-                                                            
-                                                            for (int idx : fullIndices)
-                                                            {
-                                                                size_t idxReg = getNewRegId();
-                                                                ArithmeticInst* idxInst = 
-                                                                    createArithmeticI32Inst_ImmeAll(Operator::ADD, idx, 0, idxReg);
-                                                                insert(idxInst);
-                                                                gepIndices.push_back(getRegOperand(idxReg));
-                                                            }
-                                                            
-                                                            GEPInst* gepInst = createGEP_I32Inst(varType, getRegOperand(ptrReg), arrayDims, gepIndices, elemPtrReg);
-                                                            insert(gepInst);
-                                                            
-                                                            // 处理初始化值
-                                                            if (nestedSingleInit->init_val->attr.val.isConstexpr)
-                                                            {
-                                                                auto& val = nestedSingleInit->init_val->attr.val.value;
-                                                                Operand* initVal;
-                                                                if (val.type == FE::AST::intType || val.type == FE::AST::llType ||
-                                                                    val.type == FE::AST::boolType)
-                                                                {
-                                                                    initVal = getImmeI32Operand(val.getInt());
-                                                                }
-                                                                else if (val.type == FE::AST::floatType)
-                                                                {
-                                                                    initVal = getImmeF32Operand(val.getFloat());
-                                                                }
-                                                                else
-                                                                {
-                                                                    ERROR("Unsupported initialization type");
-                                                                }
-                                                                StoreInst* storeInst = createStoreInst(varType, initVal, getRegOperand(elemPtrReg));
-                                                                insert(storeInst);
-                                                            }
-                                                            else
-                                                            {
-                                                                size_t regBefore = getMaxReg();
-                                                                apply(*this, *(nestedSingleInit->init_val), m);
-                                                                size_t regAfter = getMaxReg();
-                                                                
-                                                                if (regAfter > regBefore)
-                                                                {
-                                                                    size_t resultReg = regAfter;
-                                                                    DataType exprType = convert(nestedSingleInit->init_val->attr.val.value.type);
-                                                                    if (exprType != varType)
-                                                                    {
-                                                                        auto convertInsts = createTypeConvertInst(exprType, varType, resultReg);
-                                                                        for (auto* inst : convertInsts)
-                                                                        {
-                                                                            insert(inst);
-                                                                        }
-                                                                        resultReg = getMaxReg();
-                                                                    }
-                                                                    StoreInst* storeInst = createStoreInst(varType, resultReg, getRegOperand(elemPtrReg));
-                                                                    insert(storeInst);
-                                                                }
-                                                                else
-                                                                {
-                                                                    ERROR("Expression did not generate result register");
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                    else if (auto* deeperNestedList = dynamic_cast<FE::AST::InitializerList*>(nestedItem))
-                                                    {
-                                                        // 更深层的嵌套列表：递归处理
-                                                        processInitList(deeperNestedList, arrayDims, dimIndex + 1, newIndices, flatIndex);
-                                                    }
-                                                    lastDimIndex++;
-                                                }
-                                            }
-                                        }
-                                        else
-                                        {
-                                            // 正常递归处理嵌套列表
-                                            // 嵌套列表使用递归索引（newIndices），不依赖 flatIndex
-                                            // 保存处理前的 flatIndex，以便计算嵌套列表消耗的位置
-                                            //int flatIndexBefore = flatIndex;
-                                            processInitList(nestedList, arrayDims, dimIndex + 1, newIndices, flatIndex);
-                                            
-                                            // 嵌套列表代表一个行/子数组，处理完后需要更新 flatIndex
-                                            // 使其指向该行/子数组结束后的下一个位置
-                                            if (dimIndex + 1 < static_cast<int>(arrayDims.size()))
-                                            {
-                                                // 计算该嵌套列表代表的子数组有多少元素
-                                                int elementsInSubArray = 1;
-                                                for (int i = dimIndex + 1; i < static_cast<int>(arrayDims.size()); i++)
-                                                {
-                                                    elementsInSubArray *= arrayDims[i];
-                                                }
-                                                
-                                                // 计算该嵌套列表在 row-major 顺序中的起始位置
-                                                // 基于 newIndices（包含了 currentIndices + itemIndex-1）
-                                                int rowStartFlatIndex = 0;
-                                                if (!newIndices.empty())
-                                                {
-                                                    for (size_t i = 0; i < newIndices.size(); i++)
-                                                    {
-                                                        int stride = 1;
-                                                        for (size_t j = i + 1; j < arrayDims.size(); j++)
-                                                        {
-                                                            stride *= arrayDims[j];
-                                                        }
-                                                        rowStartFlatIndex += newIndices[i] * stride;
-                                                    }
-                                                }
-                                                
-                                                // flatIndex 应该指向这个子数组的结束位置
-                                                // 即使嵌套列表只初始化了部分元素，它仍然消耗整个子数组
-                                                int rowEndFlatIndex = rowStartFlatIndex + elementsInSubArray;
-                                                flatIndex = rowEndFlatIndex;
-                                            }
-                                        }
-                                    }
+                                    emitStore(getRegOperand(resultReg));
                                 }
                             };
-                            
-                            // 开始处理初始化列表
-                            std::vector<int> startIndices;
+
+                            // 递归处理初始化列表，遇到子列表时对齐到其子数组起始位置
+                            std::function<void(FE::AST::InitializerList*, int, int&)> processInitList =
+                                [&](FE::AST::InitializerList* list, int dimIndex, int& flatIndex) {
+                                    if (!list || !list->init_list) return;
+                                    if (dimIndex >= static_cast<int>(dims.size())) return;
+
+                                    int subArraySize = 1;
+                                    for (size_t i = dimIndex + 1; i < dims.size(); ++i) subArraySize *= dims[i];
+
+                                    for (auto* initItem : *(list->init_list))
+                                    {
+                                        if (flatIndex >= totalElements) return;
+
+                                        if (auto* nestedList = dynamic_cast<FE::AST::InitializerList*>(initItem))
+                                        {
+                                            int startFlat = (subArraySize == 0) ? flatIndex : (flatIndex / subArraySize) * subArraySize;
+                                            int nestedFlat = startFlat;
+                                            processInitList(nestedList, dimIndex + 1, nestedFlat);
+                                            flatIndex = startFlat + (subArraySize == 0 ? 0 : subArraySize);
+                                        }
+                                        else if (auto* singleInit = dynamic_cast<FE::AST::Initializer*>(initItem))
+                                        {
+                                            storeValueAtFlatIndex(singleInit->init_val, flatIndex);
+                                            flatIndex += 1;
+                                        }
+                                    }
+                                };
+
                             int flatIndex = 0;
-                            processInitList(initList, dims, 0, startIndices, flatIndex);
-                            
-                            // 计算数组总元素数
-                            int totalElements = 1;
-                            for (int dim : dims)
-                            {
-                                totalElements *= dim;
-                            }
-                            
-                            // 对未初始化的元素进行零初始化
-                            // 如果 flatIndex < totalElements，说明还有未初始化的元素
-                            if (flatIndex < totalElements)
-                            {
-                                int uninitializedElements = totalElements - flatIndex;
-                                const int MEMSET_THRESHOLD = 100;
-                                
-                                if (uninitializedElements > MEMSET_THRESHOLD)
-                                {
-                                    // 大数组：使用llvm.memset批量初始化
-                                    // 需要计算未初始化区域的起始地址
-                                    // 计算flatIndex对应的索引
-                                    std::vector<int> startIndices;
-                                    int remaining = flatIndex;
-                                    for (size_t dimIdx = 0; dimIdx < dims.size(); dimIdx++)
-                                    {
-                                        int stride = 1;
-                                        for (size_t j = dimIdx + 1; j < dims.size(); j++)
-                                        {
-                                            stride *= dims[j];
-                                        }
-                                        int idx = remaining / stride;
-                                        remaining %= stride;
-                                        startIndices.push_back(idx);
-                                    }
-                                    
-                                    // 生成GEP指令获取未初始化区域的起始地址
-                                    size_t startPtrReg = getNewRegId();
-                                    std::vector<Operand*> gepIndices;
-                                    gepIndices.push_back(getImmeI32Operand(0));
-                                    for (int idx : startIndices)
-                                    {
-                                        size_t idxReg = getNewRegId();
-                                        ArithmeticInst* idxInst = 
-                                            createArithmeticI32Inst_ImmeAll(Operator::ADD, idx, 0, idxReg);
-                                        insert(idxInst);
-                                        gepIndices.push_back(getRegOperand(idxReg));
-                                    }
-                                    GEPInst* startGepInst = createGEP_I32Inst(varType, getRegOperand(ptrReg), dims, gepIndices, startPtrReg);
-                                    insert(startGepInst);
-                                    
-                                    // 调用llvm.memset
-                                    int elementSize = (varType == DataType::F32) ? 4 : 4;
-                                    int totalBytes = uninitializedElements * elementSize;
-                                    
-                                    CallInst::argList args;
-                                    args.push_back({DataType::PTR, getRegOperand(startPtrReg)});
-                                    args.push_back({DataType::I8, getImmeI32Operand(0)});
-                                    args.push_back({DataType::I32, getImmeI32Operand(totalBytes)});
-                                    args.push_back({DataType::I1, getImmeI32Operand(0)});
-                                    
-                                    CallInst* memsetCall = createCallInst(DataType::VOID, "llvm.memset.p0.i32", args);
-                                    insert(memsetCall);
-                                }
-                                else
-                                {
-                                    // 小数组：逐个初始化
-                                    Operand* zeroVal;
-                                    if (varType == DataType::F32)
-                                    {
-                                        zeroVal = getImmeF32Operand(0.0f);
-                                    }
-                                    else
-                                    {
-                                        zeroVal = getImmeI32Operand(0);
-                                    }
-                                    
-                                    // 零初始化从 flatIndex 到 totalElements-1 的所有元素
-                                    for (int i = flatIndex; i < totalElements; i++)
-                                    {
-                                        // 计算当前元素的索引（row-major顺序）
-                                        std::vector<int> indices;
-                                        int remaining = i;
-                                        for (size_t dimIdx = 0; dimIdx < dims.size(); dimIdx++)
-                                        {
-                                            int stride = 1;
-                                            for (size_t j = dimIdx + 1; j < dims.size(); j++)
-                                            {
-                                                stride *= dims[j];
-                                            }
-                                            int idx = remaining / stride;
-                                            remaining %= stride;
-                                            indices.push_back(idx);
-                                        }
-                                        
-                                        // 生成GEP指令获取元素地址
-                                        size_t elemPtrReg = getNewRegId();
-                                        std::vector<Operand*> gepIndices;
-                                        gepIndices.push_back(getImmeI32Operand(0));
-                                        
-                                        for (int idx : indices)
-                                        {
-                                            size_t idxReg = getNewRegId();
-                                            ArithmeticInst* idxInst = 
-                                                createArithmeticI32Inst_ImmeAll(Operator::ADD, idx, 0, idxReg);
-                                            insert(idxInst);
-                                            gepIndices.push_back(getRegOperand(idxReg));
-                                        }
-                                        
-                                        GEPInst* gepInst = createGEP_I32Inst(varType, getRegOperand(ptrReg), dims, gepIndices, elemPtrReg);
-                                        insert(gepInst);
-                                        
-                                        // 存储零值
-                                        StoreInst* storeInst = createStoreInst(varType, zeroVal, getRegOperand(elemPtrReg));
-                                        insert(storeInst);
-                                    }
-                                }
-                            }
-                            }
+                            processInitList(initList, 0, flatIndex);
                         }
                     }
                 }
