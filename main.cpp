@@ -8,10 +8,11 @@
 #include <middleend/visitor/printer/module_printer.h>
 #include <middleend/module/ir_module.h>
 #include <middleend/pass/unify_return.h>
+#include <middleend/pass/mem2reg.h>
 
-// #include <backend/mir/m_module.h>
-// #include <backend/target/registry.h>
-// #include <backend/target/target.h>
+#include <backend/mir/m_module.h>
+#include <backend/target/registry.h>
+#include <backend/target/target.h>
 
 #include <fstream>
 #include <iostream>
@@ -223,34 +224,16 @@ int main(int argc, char** argv)
             ret = 1;
             goto cleanup_files;
         }
-        // ---- Step = -parser：打印语法生成的 AST（未类型标记） ----
-if (step == "-parser")
-{
-    FE::AST::ASTPrinter printer;
-    std::ostream* osPtr = outStream;
 
-    // 打印 parseAST() 的结果，此时 AST 还未经过 semantic checker
-    apply(printer, *ast, osPtr);
+        if (step == "-parser")
+        {
+            FE::AST::ASTPrinter printer;
+            std::ostream*       osPtr = outStream;
+            apply(printer, *ast, osPtr);
 
-    // 继续做语义检查，但不输出标记后的 AST
-    FE::AST::ASTChecker checker;
-    bool accept = apply(checker, *ast);
-
-    if (!accept)
-    {
-        cerr << "Semantic check failed with " << checker.errors.size() << " errors." << endl;
-        for (auto& err : checker.errors) cerr << "Error: " << err << endl;
-
-        ret = 1;
-        goto cleanup_ast;
-    }
-
-    ret = 0;
-    goto cleanup_ast;
-}
-
-
-        
+            ret = 0;
+            goto cleanup_ast;
+        }
 
         /*
          * Lab 3-1: 语义分析
@@ -340,6 +323,9 @@ if (step == "-parser")
              * - 激进死代码消除（基于控制依赖图，需删除死循环）
              * - 难度不低于上述 pass 的其它优化
              */
+            ME::Mem2RegPass mem2regPass;
+            mem2regPass.runOnModule(m);
+
             // 下面这个 pass 可以作为参考，主要是示范如何通过cache获取分析pass的结果
             ME::UnifyReturnPass unifyReturnPass;
             unifyReturnPass.runOnModule(m);
@@ -400,18 +386,18 @@ if (step == "-parser")
          *     ```
          *     gdb 的使用相信大家在 OS 课上已经有所了解，这里就略过。
          */
-        // BE::Module backendModule;
-        // auto*      tgt = BE::Targeting::TargetRegistry::getTarget(march);
-        // if (!tgt)
-        // {
-        //     cerr << "Unknown target: " << march << endl;
-        //     ret = 1;
-        //     goto cleanup_ast;
-        // }
+        BE::Module backendModule;
+        auto*      tgt = BE::Targeting::TargetRegistry::getTarget(march);
+        if (!tgt)
+        {
+            cerr << "Unknown target: " << march << endl;
+            ret = 1;
+            goto cleanup_ast;
+        }
 
-        // tgt->runPipeline(&m, &backendModule, outStream);
+        tgt->runPipeline(&m, &backendModule, outStream);
 
-        // ret = 0;
+        ret = 0;
     }
 
 cleanup_ast:

@@ -1,6 +1,6 @@
-#line 2 "frontend/parser/lexer.cpp"
+#line 1 "frontend/parser/lexer.cpp"
 
-#line 4 "frontend/parser/lexer.cpp"
+#line 3 "frontend/parser/lexer.cpp"
 
 #define YY_INT_ALIGNED short int
 
@@ -89,6 +89,7 @@ typedef int16_t  flex_int16_t;
 typedef uint16_t flex_uint16_t;
 typedef int32_t  flex_int32_t;
 typedef uint32_t flex_uint32_t;
+typedef uint64_t flex_uint64_t;
 #else
 typedef signed char        flex_int8_t;
 typedef short int          flex_int16_t;
@@ -219,7 +220,7 @@ typedef size_t yy_size_t;
 #endif
 
 /* %if-not-reentrant */
-extern int yyleng;
+extern yy_size_t yyleng;
 /* %endif */
 
 /* %if-c-only */
@@ -236,7 +237,8 @@ extern int yyleng;
 
 /* Return all but the first "n" matched characters back to the input stream. */
 #define yyless(n)                                                                               \
-    do {                                                                                        \
+    do                                                                                          \
+    {                                                                                           \
         /* Undo effects of setting up yytext. */                                                \
         int yyless_macro_arg = (n);                                                             \
         YY_LESS_LINENO(yyless_macro_arg);                                                       \
@@ -268,7 +270,7 @@ struct yy_buffer_state
     /* Number of characters read into yy_ch_buf, not including EOB
      * characters.
      */
-    int yy_n_chars;
+    yy_size_t yy_n_chars;
 
     /* Whether we "own" the buffer - i.e., we know we created it,
      * and can realloc() it to grow it, and should free() it to
@@ -377,9 +379,9 @@ typedef flex_uint8_t YY_CHAR;
 
 #define yytext_ptr yytext
 #define YY_INTERACTIVE
-// clang-format off
-#include "FlexLexer.h"
-// clang-format on
+
+#include <FlexLexer.h>
+
 int yyFlexLexer::yywrap() { return 1; }
 int yyFlexLexer::yylex()
 {
@@ -400,7 +402,7 @@ int yyFlexLexer::yylex()
 #define YY_DO_BEFORE_ACTION                                                   \
     (yytext_ptr) = yy_bp;                                                     \
     /* %% [2.0] code to fiddle yytext and yyleng for yymore() goes here \ */  \
-    yyleng         = (int)(yy_cp - yy_bp);                                    \
+    yyleng         = (yy_size_t)(yy_cp - yy_bp);                              \
     (yy_hold_char) = *yy_cp;                                                  \
     *yy_cp         = '\0';                                                    \
     /* %% [3.0] code to copy yytext_ptr to yytext[] goes here, if %array \ */ \
@@ -2012,7 +2014,8 @@ YY_DECL
             /* %% [9.0] code to set up and find next match goes here */
             yy_current_state = (yy_start);
         yy_match:
-            do {
+            do
+            {
                 YY_CHAR yy_c = yy_ec[YY_SC_TO_UI(*yy_cp)];
                 if (yy_accept[yy_current_state])
                 {
@@ -2260,7 +2263,10 @@ YY_DECL
                             bool      isLL   = false;
                             long long result = convertToInt(yytext, '\0', isLL);
                             if (isLL) { return YaccParser::make_LL_CONST(result, loc); }
-                            else { return YaccParser::make_INT_CONST(static_cast<int>(result), loc); }
+                            else
+                            {
+                                return YaccParser::make_INT_CONST(static_cast<int>(result), loc);
+                            }
                         } catch (const std::exception& e)
                         {
                             _parser.reportError(loc, std::string("Error parsing hexadecimal int: ") + e.what());
@@ -2277,7 +2283,10 @@ YY_DECL
                             bool      isLL   = false;
                             long long result = convertToInt(yytext, '\0', isLL);
                             if (isLL) { return YaccParser::make_LL_CONST(result, loc); }
-                            else { return YaccParser::make_INT_CONST(static_cast<int>(result), loc); }
+                            else
+                            {
+                                return YaccParser::make_INT_CONST(static_cast<int>(result), loc);
+                            }
                         } catch (const std::exception& e)
                         {
                             _parser.reportError(loc, std::string("Error parsing octal int: ") + e.what());
@@ -2298,7 +2307,10 @@ YY_DECL
                                 // 如果超出 int 范围，返回 LL_CONST
                                 return YaccParser::make_LL_CONST(result, loc);
                             }
-                            else { return YaccParser::make_INT_CONST(static_cast<int>(result), loc); }
+                            else
+                            {
+                                return YaccParser::make_INT_CONST(static_cast<int>(result), loc);
+                            }
                         } catch (const std::exception& e)
                         {
                             _parser.reportError(loc, std::string("Error parsing decimal int: ") + e.what());
@@ -2576,9 +2588,9 @@ void yyFlexLexer::switch_streams(std::istream* new_in, std::ostream* new_out)
 }
 
 #ifdef YY_INTERACTIVE
-int yyFlexLexer::LexerInput(char* buf, int /* max_size */)
+size_t yyFlexLexer::LexerInput(char* buf, size_t /* max_size */)
 #else
-int yyFlexLexer::LexerInput(char* buf, int max_size)
+size_t yyFlexLexer::LexerInput(char* buf, size_t max_size)
 #endif
 {
     if (yyin.eof() || yyin.fail()) return 0;
@@ -2602,7 +2614,7 @@ int yyFlexLexer::LexerInput(char* buf, int max_size)
 #endif
 }
 
-void yyFlexLexer::LexerOutput(const char* buf, int size) { (void)yyout.write(buf, size); }
+void yyFlexLexer::LexerOutput(const char* buf, size_t size) { (void)yyout.write(buf, size); }
 /* %ok-for-header */
 
 /* %endif */
@@ -2662,7 +2674,7 @@ int yyFlexLexer::yy_get_next_buffer()
 
     else
     {
-        int num_to_read = YY_CURRENT_BUFFER_LVALUE->yy_buf_size - number_to_move - 1;
+        yy_size_t num_to_read = YY_CURRENT_BUFFER_LVALUE->yy_buf_size - number_to_move - 1;
 
         while (num_to_read <= 0)
         { /* Not enough room in the buffer - grow it. */
@@ -2674,7 +2686,7 @@ int yyFlexLexer::yy_get_next_buffer()
 
             if (b->yy_is_our_buffer)
             {
-                int new_size = b->yy_buf_size * 2;
+                yy_size_t new_size = b->yy_buf_size * 2;
 
                 if (new_size <= 0)
                     b->yy_buf_size += b->yy_buf_size / 8;
@@ -2725,7 +2737,7 @@ int yyFlexLexer::yy_get_next_buffer()
     if (((yy_n_chars) + number_to_move) > YY_CURRENT_BUFFER_LVALUE->yy_buf_size)
     {
         /* Extend the array by 50%, plus the number we really need. */
-        int new_size = (yy_n_chars) + number_to_move + ((yy_n_chars) >> 1);
+        yy_size_t new_size = (yy_n_chars) + number_to_move + ((yy_n_chars) >> 1);
         YY_CURRENT_BUFFER_LVALUE->yy_ch_buf =
             (char*)yyrealloc((void*)YY_CURRENT_BUFFER_LVALUE->yy_ch_buf, (yy_size_t)new_size);
         if (!YY_CURRENT_BUFFER_LVALUE->yy_ch_buf) YY_FATAL_ERROR("out of dynamic memory in yy_get_next_buffer()");
@@ -2826,9 +2838,9 @@ void yyFlexLexer::yyunput(int c, char* yy_bp)
     if (yy_cp < YY_CURRENT_BUFFER_LVALUE->yy_ch_buf + 2)
     { /* need to shift things up to make room */
         /* +2 for EOB chars. */
-        int   number_to_move = (yy_n_chars) + 2;
-        char* dest           = &YY_CURRENT_BUFFER_LVALUE->yy_ch_buf[YY_CURRENT_BUFFER_LVALUE->yy_buf_size + 2];
-        char* source         = &YY_CURRENT_BUFFER_LVALUE->yy_ch_buf[number_to_move];
+        yy_size_t number_to_move = (yy_n_chars) + 2;
+        char*     dest           = &YY_CURRENT_BUFFER_LVALUE->yy_ch_buf[YY_CURRENT_BUFFER_LVALUE->yy_buf_size + 2];
+        char*     source         = &YY_CURRENT_BUFFER_LVALUE->yy_ch_buf[number_to_move];
 
         while (source > YY_CURRENT_BUFFER_LVALUE->yy_ch_buf) *--dest = *--source;
 
@@ -2872,7 +2884,7 @@ int yyFlexLexer::yyinput()
 
         else
         { /* need more input */
-            int offset = (int)((yy_c_buf_p) - (yytext_ptr));
+            yy_size_t offset = (yy_c_buf_p) - (yytext_ptr);
             ++(yy_c_buf_p);
 
             switch (yy_get_next_buffer())
@@ -3325,9 +3337,10 @@ void yyFlexLexer::LexerError(const char* msg)
 
 #undef yyless
 #define yyless(n)                                   \
-    do {                                            \
+    do                                              \
+    {                                               \
         /* Undo effects of setting up yytext. */    \
-        int yyless_macro_arg = (n);                 \
+        yy_size_t yyless_macro_arg = (n);           \
         YY_LESS_LINENO(yyless_macro_arg);           \
         yytext[yyleng] = (yy_hold_char);            \
         (yy_c_buf_p)   = yytext + yyless_macro_arg; \
@@ -3456,7 +3469,10 @@ long long convertToInt(const char* str, const char end, bool& isLongLong)
             else if (*ptr >= 'A' && *ptr <= 'F')
                 offset = &AOffset;
         }
-        else { offset = &zeroOffset; }
+        else
+        {
+            offset = &zeroOffset;
+        }
 
         value  = *ptr - *offset;
         result = result * base + value;

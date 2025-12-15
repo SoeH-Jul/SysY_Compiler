@@ -97,9 +97,10 @@ python3 test.py --group [Basic|Advanced] --stage [llvm|riscv|arm] --opt [0|1|2]
 ```
 
 以测试中间代码生成的基础要求，选择优化级别0为例，测试命令为：
-
+   sh testcases.sh
 ```python3 test.py --group Basic --stage llvm --opt 0```
 ```python3 test.py --group Advanced --stage llvm --opt 0```
+
 
 ## Lab1. 词法分析
 

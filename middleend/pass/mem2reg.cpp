@@ -1,0 +1,452 @@
+#include <middleend/pass/mem2reg.h>
+#include <middleend/pass/analysis/analysis_manager.h>
+#include <middleend/pass/analysis/cfg.h>
+#include <middleend/pass/analysis/dominfo.h>
+#include <middleend/module/ir_module.h>
+#include <middleend/module/ir_instruction.h>
+#include <middleend/module/ir_operand.h>
+#include <functional>
+#include <queue>
+#include <set>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+namespace ME
+{
+    namespace
+    {
+        struct VarInfo
+        {
+            AllocaInst*   allocaInst = nullptr;
+            size_t        ptrReg     = 0;
+            DataType      type       = DataType::UNK;
+            Block*        parentBlk  = nullptr;
+            size_t        parentId   = 0;
+            bool          promotable = true;
+            bool          hasStore   = false;
+            std::set<int> defBlocks;
+        };
+
+        using ReplacementMap = std::unordered_map<size_t, Operand*>;
+
+        void insertPhiAtBlockBegin(Block& block, PhiInst* phi)
+        {
+            auto insertPos = block.insts.begin();
+            while (insertPos != block.insts.end() && (*insertPos)->opcode == Operator::PHI) ++insertPos;
+            block.insts.insert(insertPos, phi);
+        }
+
+        template <typename Callback>
+        void forEachOperandUse(Instruction* inst, Callback&& cb)
+        {
+            switch (inst->opcode)
+            {
+                case Operator::LOAD:
+                {
+                    auto* load = static_cast<LoadInst*>(inst);
+                    cb(load->ptr);
+                    break;
+                }
+                case Operator::STORE:
+                {
+                    auto* store = static_cast<StoreInst*>(inst);
+                    cb(store->val);
+                    cb(store->ptr);
+                    break;
+                }
+                case Operator::ADD:
+                case Operator::SUB:
+                case Operator::MUL:
+                case Operator::DIV:
+                case Operator::FADD:
+                case Operator::FSUB:
+                case Operator::FMUL:
+                case Operator::FDIV:
+                case Operator::MOD:
+                case Operator::BITXOR:
+                case Operator::BITAND:
+                case Operator::SHL:
+                case Operator::ASHR:
+                case Operator::LSHR:
+                {
+                    auto* arith = static_cast<ArithmeticInst*>(inst);
+                    cb(arith->lhs);
+                    cb(arith->rhs);
+                    break;
+                }
+                case Operator::ICMP:
+                {
+                    auto* icmp = static_cast<IcmpInst*>(inst);
+                    cb(icmp->lhs);
+                    cb(icmp->rhs);
+                    break;
+                }
+                case Operator::FCMP:
+                {
+                    auto* fcmp = static_cast<FcmpInst*>(inst);
+                    cb(fcmp->lhs);
+                    cb(fcmp->rhs);
+                    break;
+                }
+                case Operator::BR_COND:
+                {
+                    auto* br = static_cast<BrCondInst*>(inst);
+                    cb(br->cond);
+                    break;
+                }
+                case Operator::CALL:
+                {
+                    auto* call = static_cast<CallInst*>(inst);
+                    for (auto& arg : call->args) cb(arg.second);
+                    break;
+                }
+                case Operator::RET:
+                {
+                    auto* ret = static_cast<RetInst*>(inst);
+                    cb(ret->res);
+                    break;
+                }
+                case Operator::GETELEMENTPTR:
+                {
+                    auto* gep = static_cast<GEPInst*>(inst);
+                    cb(gep->basePtr);
+                    for (auto*& idx : gep->idxs) cb(idx);
+                    break;
+                }
+                case Operator::SITOFP:
+                {
+                    auto* cvt = static_cast<SI2FPInst*>(inst);
+                    cb(cvt->src);
+                    break;
+                }
+                case Operator::FPTOSI:
+                {
+                    auto* cvt = static_cast<FP2SIInst*>(inst);
+                    cb(cvt->src);
+                    break;
+                }
+                case Operator::ZEXT:
+                {
+                    auto* zext = static_cast<ZextInst*>(inst);
+                    cb(zext->src);
+                    break;
+                }
+                case Operator::PHI:
+                {
+                    auto* phi = static_cast<PhiInst*>(inst);
+                    for (auto& incoming : phi->incomingVals) cb(incoming.second);
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+
+        void applyReplacements(Function& function, const ReplacementMap& replacements)
+        {
+            if (replacements.empty()) return;
+
+            auto replaceOperand = [&](Operand*& operand) {
+                if (!operand || operand->getType() != OperandType::REG) return;
+                size_t reg = operand->getRegNum();
+                auto   it  = replacements.find(reg);
+                if (it != replacements.end()) operand = it->second;
+            };
+
+            for (auto& [blockId, block] : function.blocks)
+            {
+                (void)blockId;
+                for (auto* inst : block->insts) forEachOperandUse(inst, replaceOperand);
+            }
+        }
+
+        std::vector<VarInfo> collectCandidates(Function& function, std::unordered_map<size_t, size_t>& ptr2var)
+        {
+            std::vector<VarInfo> vars;
+
+            for (auto& [blockId, block] : function.blocks)
+            {
+                for (auto* inst : block->insts)
+                {
+                    if (inst->opcode != Operator::ALLOCA) continue;
+
+                    auto* allocaInst = static_cast<AllocaInst*>(inst);
+                    if (!allocaInst->dims.empty()) continue;
+                    if (!allocaInst->res || allocaInst->res->getType() != OperandType::REG) continue;
+
+                    VarInfo info;
+                    info.allocaInst = allocaInst;
+                    info.ptrReg     = allocaInst->res->getRegNum();
+                    info.type       = allocaInst->dt;
+                    info.parentBlk  = block;
+                    info.parentId   = blockId;
+                    vars.push_back(info);
+                    ptr2var[info.ptrReg] = vars.size() - 1;
+                }
+            }
+
+            return vars;
+        }
+
+        void insertPhiNodes(Function& function, Analysis::CFG* cfg, Analysis::DomInfo* domInfo,
+            std::vector<VarInfo>& vars, std::unordered_map<int, std::unordered_map<size_t, PhiInst*>>& blockPhi)
+        {
+            auto& domFrontier = domInfo->getDomFrontier();
+
+            for (size_t idx = 0; idx < vars.size(); ++idx)
+            {
+                auto& var = vars[idx];
+                if (!var.promotable) continue;
+                if (var.defBlocks.empty()) continue;
+
+                std::queue<int> worklist;
+                std::set<int>   visited;
+
+                for (int defBlock : var.defBlocks)
+                {
+                    if (defBlock >= static_cast<int>(domFrontier.size())) continue;
+                    worklist.push(defBlock);
+                }
+
+                while (!worklist.empty())
+                {
+                    int blockId = worklist.front();
+                    worklist.pop();
+
+                    if (blockId >= static_cast<int>(domFrontier.size())) continue;
+
+                    for (int frontierBlock : domFrontier[blockId])
+                    {
+                        if (!cfg->id2block.count(frontierBlock)) continue;
+                        if (blockPhi[frontierBlock].count(idx)) continue;
+
+                        Operand* res = getRegOperand(function.getNewRegId());
+                        auto*    phi = new PhiInst(var.type, res);
+                        insertPhiAtBlockBegin(*cfg->id2block[frontierBlock], phi);
+                        blockPhi[frontierBlock][idx] = phi;
+
+                        if (!var.defBlocks.count(frontierBlock))
+                        {
+                            var.defBlocks.insert(frontierBlock);
+                            worklist.push(frontierBlock);
+                        }
+                    }
+                }
+            }
+        }
+
+        void renameVariables(Function& function, Analysis::CFG* cfg, Analysis::DomInfo* domInfo,
+            std::vector<VarInfo>& vars, const std::unordered_map<size_t, size_t>& ptr2var,
+            std::unordered_map<int, std::unordered_map<size_t, PhiInst*>>& blockPhi, ReplacementMap& replacements)
+        {
+            if (!cfg->id2block.count(0)) return;
+
+            const auto& domTree = domInfo->getDomTree();
+            std::vector<std::vector<Operand*>> valueStack(vars.size());
+
+            std::function<void(int)> renameBlock = [&](int blockId) {
+                if (!cfg->id2block.count(blockId)) return;
+                Block* block = cfg->id2block[blockId];
+
+                std::vector<size_t> localDefines;
+
+                auto pushValue = [&](size_t varIdx, Operand* value) {
+                    valueStack[varIdx].push_back(value);
+                    localDefines.push_back(varIdx);
+                };
+
+                auto phiIt = blockPhi.find(blockId);
+                if (phiIt != blockPhi.end())
+                {
+                    for (auto& [varIdx, phiInst] : phiIt->second)
+                    {
+                        if (!vars[varIdx].promotable) continue;
+                        pushValue(varIdx, phiInst->res);
+                    }
+                }
+
+                for (auto it = block->insts.begin(); it != block->insts.end();)
+                {
+                    Instruction* inst   = *it;
+                    bool         erase  = false;
+                    Operator     opcode = inst->opcode;
+
+                    if (opcode == Operator::STORE)
+                    {
+                        auto* store = static_cast<StoreInst*>(inst);
+                        Operand* ptrOp = store->ptr;
+                        if (ptrOp && ptrOp->getType() == OperandType::REG)
+                        {
+                            auto varIt = ptr2var.find(ptrOp->getRegNum());
+                            if (varIt != ptr2var.end())
+                            {
+                                size_t varIdx = varIt->second;
+                                if (vars[varIdx].promotable)
+                                {
+                                    pushValue(varIdx, store->val);
+                                    delete inst;
+                                    it    = block->insts.erase(it);
+                                    erase = true;
+                                }
+                            }
+                        }
+                    }
+                    else if (opcode == Operator::LOAD)
+                    {
+                        auto* load = static_cast<LoadInst*>(inst);
+                        Operand* ptrOp = load->ptr;
+                        if (ptrOp && ptrOp->getType() == OperandType::REG)
+                        {
+                            auto varIt = ptr2var.find(ptrOp->getRegNum());
+                            if (varIt != ptr2var.end())
+                            {
+                                size_t varIdx = varIt->second;
+                                if (vars[varIdx].promotable && !valueStack[varIdx].empty())
+                                {
+                                    replacements[load->res->getRegNum()] = valueStack[varIdx].back();
+                                    delete inst;
+                                    it    = block->insts.erase(it);
+                                    erase = true;
+                                }
+                            }
+                        }
+                    }
+
+                    if (!erase) ++it;
+                }
+
+                if (blockId < static_cast<int>(cfg->G_id.size()))
+                {
+                    for (size_t succId : cfg->G_id[blockId])
+                    {
+                        auto succIt = blockPhi.find(static_cast<int>(succId));
+                        if (succIt == blockPhi.end()) continue;
+
+                        Operand* label = getLabelOperand(blockId);
+                        for (auto& [varIdx, phi] : succIt->second)
+                        {
+                            if (!vars[varIdx].promotable) continue;
+                            if (valueStack[varIdx].empty()) continue;
+                            phi->addIncoming(valueStack[varIdx].back(), label);
+                        }
+                    }
+                }
+
+                if (blockId < static_cast<int>(domTree.size()))
+                {
+                    for (int child : domTree[blockId]) renameBlock(child);
+                }
+
+                for (auto it = localDefines.rbegin(); it != localDefines.rend(); ++it)
+                {
+                    size_t idx = *it;
+                    if (!valueStack[idx].empty()) valueStack[idx].pop_back();
+                }
+            };
+
+            renameBlock(0);
+        }
+
+        void removeAllocas(Function& function, const std::vector<VarInfo>& vars)
+        {
+            std::unordered_set<Instruction*> removable;
+            for (auto& var : vars)
+                if (var.promotable && var.allocaInst) removable.insert(var.allocaInst);
+
+            if (removable.empty()) return;
+
+            for (auto& [blockId, block] : function.blocks)
+            {
+                (void)blockId;
+                for (auto it = block->insts.begin(); it != block->insts.end();)
+                {
+                    Instruction* inst = *it;
+                    if (removable.count(inst))
+                    {
+                        delete inst;
+                        it = block->insts.erase(it);
+                        continue;
+                    }
+                    ++it;
+                }
+            }
+        }
+    }  // namespace
+
+    void Mem2RegPass::runOnModule(Module& module)
+    {
+        for (auto* func : module.functions)
+            if (func) promote(*func);
+    }
+
+    void Mem2RegPass::runOnFunction(Function& function) { promote(function); }
+
+    void Mem2RegPass::promote(Function& function)
+    {
+        std::unordered_map<size_t, size_t> ptr2var;
+        auto vars = collectCandidates(function, ptr2var);
+        if (vars.empty()) return;
+
+        auto* cfg = Analysis::AM.get<Analysis::CFG>(function);
+        if (!cfg || cfg->id2block.empty()) return;
+
+        auto* domInfo = Analysis::AM.get<Analysis::DomInfo>(function);
+        if (!domInfo) return;
+
+        for (auto& [blockId, block] : function.blocks)
+        {
+            for (auto* inst : block->insts)
+            {
+                Operator opcode = inst->opcode;
+                if (opcode == Operator::STORE)
+                {
+                    auto* store = static_cast<StoreInst*>(inst);
+                    if (!store->ptr || store->ptr->getType() != OperandType::REG) continue;
+                    auto it = ptr2var.find(store->ptr->getRegNum());
+                    if (it == ptr2var.end()) continue;
+
+                    auto& var = vars[it->second];
+                    var.hasStore = true;
+                    var.defBlocks.insert(static_cast<int>(blockId));
+                }
+                else if (opcode == Operator::LOAD)
+                {
+                    auto* load = static_cast<LoadInst*>(inst);
+                    if (!load->ptr || load->ptr->getType() != OperandType::REG) continue;
+                    auto it = ptr2var.find(load->ptr->getRegNum());
+                    if (it == ptr2var.end()) continue;
+                    (void)load;
+                }
+
+                forEachOperandUse(inst, [&](Operand*& operand) {
+                    if (!operand || operand->getType() != OperandType::REG) return;
+                    auto it = ptr2var.find(operand->getRegNum());
+                    if (it == ptr2var.end()) return;
+                    if (opcode == Operator::LOAD || opcode == Operator::STORE) return;
+                    vars[it->second].promotable = false;
+                });
+            }
+        }
+
+        bool hasPromotable = false;
+        for (auto& var : vars)
+        {
+            var.promotable = var.promotable && var.hasStore;
+            if (var.promotable) hasPromotable = true;
+        }
+
+        if (!hasPromotable) return;
+
+        std::unordered_map<int, std::unordered_map<size_t, PhiInst*>> blockPhi;
+        insertPhiNodes(function, cfg, domInfo, vars, blockPhi);
+
+        ReplacementMap replacements;
+        renameVariables(function, cfg, domInfo, vars, ptr2var, blockPhi, replacements);
+
+        applyReplacements(function, replacements);
+        removeAllocas(function, vars);
+
+        Analysis::AM.invalidate(function);
+    }
+}  // namespace ME

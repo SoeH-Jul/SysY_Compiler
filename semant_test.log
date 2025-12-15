@@ -1,6 +1,5 @@
 === SysY Semant TypeCheck Test ===
 测试目录: /Users/sinc/Desktop/NKU-Compiler2025-main/testcase/semant
-开始时间: 2025年12月 2日 星期二 20时56分25秒 CST
 
 [PASS] div_zero1 - 正确检测到语义错误
 错误信息: Semantic check failed with 2 errors.
@@ -91,6 +90,5 @@ Error: Function 'putch' expects 1 arguments but got 2 at line 5
 总计: 18
 通过: 18
 失败: 0
-结束时间: 2025年12月 2日 星期二 20时56分26秒 CST
 ===============================
 通过率: 100.00%

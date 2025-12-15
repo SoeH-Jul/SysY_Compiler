@@ -1,0 +1,2 @@
+Semantic check failed with 1 errors.
+Error: Variable 'z2' redefined at line 10

@@ -1,0 +1,4 @@
+Semantic check failed with 3 errors.
+Error: void expression used in binary operation at line 5
+Error: void expression used in binary operation at line 5
+Error: Type mismatch in variable initializer at line 5

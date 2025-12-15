@@ -73,11 +73,17 @@ namespace ME::Analysis
         ME::Block* currentBlock = id2block[blockId];
 
         Instruction* terminator = nullptr;
-        for (auto inst : currentBlock->insts)
+        for (auto it = currentBlock->insts.begin(); it != currentBlock->insts.end(); ++it)
         {
+            Instruction* inst = *it;
             if (!inst->isTerminator()) continue;
 
             terminator = inst;
+
+            auto eraseIt = it;
+            ++eraseIt;
+            if (eraseIt != currentBlock->insts.end()) currentBlock->insts.erase(eraseIt, currentBlock->insts.end());
+
             break;
         }
 

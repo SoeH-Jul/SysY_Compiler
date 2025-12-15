@@ -1,0 +1,2 @@
+Semantic check failed with 1 errors.
+Error: Function 'putint' expects 1 arguments but got 3 at line 4

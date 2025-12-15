@@ -69,9 +69,8 @@ void DomAnalyzer::build(
 {
     (void)entry_points;
     vector<vector<int>> backward_edges(node_count);
-    // TODO(Lab 4): 构建反向边表 backward_edges[v] = { 所有指向 v 的前驱 }
-    // 提示：为了正确处理多入口点的情况，可以使用一个虚拟的“入口点”，让它指向所有实际入口点
-    // 这主要是为了处理后支配树可能有多个入口的情况
+    for (int u = 0; u < node_count; ++u)
+        for (int v : working_graph[u]) backward_edges[v].push_back(u);
 
     dom_tree.clear();
     dom_tree.resize(node_count);
@@ -81,7 +80,8 @@ void DomAnalyzer::build(
     imm_dom.resize(node_count);
 
     int                 dfs_count = -1;
-    vector<int>         block_to_dfs(node_count, 0), dfs_to_block(node_count), parent(node_count, 0);
+    vector<int>         block_to_dfs(node_count, -1), dfs_to_block(node_count, virtual_source);
+    vector<int>         parent(node_count, -1);
     vector<int>         semi_dom(node_count);
     vector<int>         dsu_parent(node_count), min_ancestor(node_count);
     vector<vector<int>> semi_children(node_count);
@@ -96,31 +96,34 @@ void DomAnalyzer::build(
     function<void(int)> dfs = [&](int block) {
         block_to_dfs[block]     = ++dfs_count;
         dfs_to_block[dfs_count] = block;
-        semi_dom[block]         = block_to_dfs[block];
+        semi_dom[block]         = block;
         for (int next : working_graph[block])
-            if (!block_to_dfs[next])
+            if (block_to_dfs[next] == -1)
             {
-                dfs(next);
                 parent[next] = block;
+                dfs(next);
             }
     };
+    parent[virtual_source] = virtual_source;
     dfs(virtual_source);
 
-    // TODO(Lab 4): 路径压缩并带最小祖先维护的 Find（Tarjan-Eval）
-    // 依据半支配序比较，维护 min_ancestor，并做并查集压缩
-    auto dsu_find = [&](int u, const auto& self) -> int {
-        (void)self;
-        TODO("Lab4-Analysis: Implement Tarjan Eval/Link find with min-ancestor maintenance");
-        return u;
+    auto cmpSemi = [&](int lhs, int rhs) -> bool {
+        return block_to_dfs[semi_dom[lhs]] < block_to_dfs[semi_dom[rhs]];
+    };
+
+    function<int(int)> dsu_find = [&](int u) -> int {
+        int parent_node = dsu_parent[u];
+        if (parent_node == u) return u;
+        int root = dsu_find(parent_node);
+        if (cmpSemi(min_ancestor[parent_node], min_ancestor[u])) min_ancestor[u] = min_ancestor[parent_node];
+        dsu_parent[u] = root;
+        return root;
     };
 
     auto dsu_query = [&](int u) -> int {
-        dsu_find(u, dsu_find);
+        dsu_find(u);
         return min_ancestor[u];
     };
-    // 下两行占位：避免未使用警告，完成实现后可删
-    (void)dsu_find;
-    (void)dsu_query;
 
     // TODO(Lab 4): 逆 DFS 序回溯半支配与 idom 计算
     // 指引：
@@ -136,18 +139,62 @@ void DomAnalyzer::build(
     //      否则 imm_dom[child] = mn[child]
     //    然后清空该集合（以免重复处理）
     // 注意：eval/Link 的细节由上方 dsu_find/self 与 dsu_parent/min_ancestor 完成
-    TODO("Lab4-Analysis: Reverse DFS pass to compute semi-dominators and initial idoms");
+    for (int dfs_id = dfs_count; dfs_id >= 1; --dfs_id)
+    {
+        int curr = dfs_to_block[dfs_id];
+        if (curr == virtual_source) continue;
+
+        for (int pred : backward_edges[curr])
+        {
+            if (block_to_dfs[pred] == -1) continue;
+            int candidate = pred;
+            if (block_to_dfs[pred] > block_to_dfs[curr])
+            {
+                int eval_node = dsu_query(pred);
+                candidate     = semi_dom[eval_node];
+            }
+
+            if (block_to_dfs[semi_dom[curr]] > block_to_dfs[candidate]) semi_dom[curr] = candidate;
+        }
+
+        semi_children[semi_dom[curr]].push_back(curr);
+        dsu_parent[curr]   = parent[curr];
+        min_ancestor[curr] = curr;
+
+        int parent_block = parent[curr];
+        if (parent_block < 0) parent_block = curr;
+
+        for (int child : semi_children[parent_block])
+        {
+            int u = dsu_query(child);
+            if (semi_dom[u] == semi_dom[child])
+                imm_dom[child] = parent_block;
+            else
+                imm_dom[child] = u;
+        }
+
+        semi_children[parent_block].clear();
+    }
 
     // 直接支配者 idom 链压缩
     for (int dfs_id = 1; dfs_id <= dfs_count; ++dfs_id)
     {
         int curr = dfs_to_block[dfs_id];
-        if (imm_dom[curr] != dfs_to_block[semi_dom[curr]]) imm_dom[curr] = imm_dom[imm_dom[curr]];
+        if (imm_dom[curr] != semi_dom[curr]) imm_dom[curr] = imm_dom[imm_dom[curr]];
     }
 
     // 构建支配树（以 idom 为树边）
+    imm_dom[virtual_source] = virtual_source;
     for (int i = 0; i < node_count; ++i)
-        if (block_to_dfs[i]) dom_tree[imm_dom[i]].push_back(i);
+    {
+        if (block_to_dfs[i] == -1 || i == virtual_source) continue;
+        if (imm_dom[i] == virtual_source || imm_dom[i] == i)
+        {
+            imm_dom[i] = i;
+            continue;
+        }
+        dom_tree[imm_dom[i]].push_back(i);
+    }
 
     dom_tree.resize(virtual_source);
     dom_frontier.resize(virtual_source);
@@ -155,17 +202,25 @@ void DomAnalyzer::build(
 
     // 在支配树构建完成后，你还需要从里面移除本来并不存在的虚拟源节点
     // 同时，需要注意设置移除了虚拟源节点后的入口节点的支配者
-    TODO("Lab4: Remove virtual source & adjust imm_dom");
+    for (auto& children : dom_tree)
+    {
+        children.erase(std::remove(children.begin(), children.end(), virtual_source), children.end());
+    }
 
     // TODO(Lab 4): 构建支配边界
-    for (int block = 0; block < node_count; ++block)
+    for (int block = 0; block < virtual_source; ++block)
     {
+        if (block_to_dfs[block] == -1) continue;
         for (int succ : working_graph[block])
         {
-            (void)succ;
-            // 沿 idom 链向上，将 succ 放入 runner 的支配边界集合
-            // 提示：注意处理根与虚拟源节点，避免死循环
-            TODO("Lab4: Update dominance frontier along idom chain");
+            if (succ >= virtual_source || block_to_dfs[succ] == -1) continue;
+            int runner = block;
+            while (runner != imm_dom[succ])
+            {
+                dom_frontier[runner].insert(succ);
+                if (runner == imm_dom[runner]) break;
+                runner = imm_dom[runner];
+            }
         }
     }
 }

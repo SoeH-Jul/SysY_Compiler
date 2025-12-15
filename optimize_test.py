@@ -46,12 +46,12 @@ def execute_ir(input,output,opt,stdin,stdout,testout):
         print("\033[93mCompile Error on \033[0m"+input)
         return 0
     
-    result = execute(["clang-15",output,"-c","-o","tmp.o","-w"])
+    result = execute(["clang",output,"-c","-o","tmp.o","-w"])
     if(result.returncode != 0):
         print("\033[93mOutPut Error on \033[0m"+input)
         return 0
         
-    result = execute(["clang-15","tmp.o","lib/libsysy_mac.a"])
+    result = execute(["clang","tmp.o","lib/libsysy_mac.a"])
     if(result.returncode != 0):
         result = execute(["rm","-rf","tmp.o"])
         print("\033[93mLink Error on \033[0m"+input)
@@ -79,8 +79,67 @@ def execute_ir(input,output,opt,stdin,stdout,testout):
         print("\033[91mWrong Answer on \033[0m"+input)
         return 0
 
-input_folders = ["basic_mem2reg","mem2reg","eliUnreachablebb"]
-output_folder = "test_output"
+def print_optimize_status(file_name, passed):
+    if passed:
+        print("\033[92mOptimize Test Passed on \033[0m"+file_name)
+    else:
+        print("\033[91mOptimize Test Failed on \033[0m"+file_name)
+
+
+def check_eli_unreachablebb(output_folder, case_name, file_name):
+    result_ll = case_name + ".ll"
+    ll_path   = os.path.join(output_folder, result_ll)
+    try:
+        stats = os.stat(ll_path)
+    except OSError:
+        print("\033[91mUnknown Error on \033[0m"+ll_path+", \033[91mPlease check your output file\033[0m")
+        print_optimize_status(file_name, False)
+        return
+
+    if stats.st_size > 8000:
+        print_optimize_status(file_name, False)
+    else:
+        print_optimize_status(file_name, True)
+
+
+def check_basic_mem2reg(output_folder, case_name, file_name):
+    result_ll = case_name + ".ll"
+    ll_path   = os.path.join(output_folder, result_ll)
+    try:
+        with open(ll_path) as res:
+            resfile = res.readlines()
+    except Exception as e:
+        print("\033[91mUnknown Error on \033[0m"+ll_path+", \033[91mPlease check your output file\033[0m")
+        print_optimize_status(file_name, False)
+        return
+
+    for line in resfile:
+        if "alloca" in line:
+            print_optimize_status(file_name, False)
+            break
+    else:
+        print_optimize_status(file_name, True)
+
+
+def default_check(_, __, file_name):
+    print_optimize_status(file_name, True)
+
+
+FOLDER_CHECKERS = {
+    "eliUnreachablebb": check_eli_unreachablebb,
+    "basic_mem2reg": check_basic_mem2reg,
+}
+
+input_folders = [
+    "basic_mem2reg",
+    "mem2reg",
+    "eliUnreachablebb",
+    "adce",
+    "scalar_cse",
+    "scalar_licm",
+    "sccp",
+]
+output_folder = "test_output_1"
 opt_arg = "-O1"
 
 for input_name in input_folders: 
@@ -91,32 +150,30 @@ for input_name in input_folders:
             input = name+".in"
             output = name+".out"
             if(os.path.exists(input_folder + '/' + name + ".in")):
-                execute_ir(input_folder+'/'+file, output_folder+'/'+name+".ll", opt_arg, input_folder+'/'+input, input_folder+'/'+output, "tmp.out")
+                result_flag = execute_ir(
+                    input_folder+'/'+file,
+                    output_folder+'/'+name+".ll",
+                    opt_arg,
+                    input_folder+'/'+input,
+                    input_folder+'/'+output,
+                    "tmp.out",
+                )
             else:
-                execute_ir(input_folder+'/'+file, output_folder+'/'+name+".ll", opt_arg, "none", input_folder+'/'+output, "tmp.out")
-            if(input_name=="eliUnreachablebb"):
-                result_ll = name + ".ll"
-                stats = os.stat(output_folder+"/"+result_ll)
-                if(stats.st_size > 8000):
-                    print("\033[91mOptimize Test Failed on\033[0m"+file)    
-                else:
-                    print("\033[92mOptimize Test Passed on \033[0m"+file)   
-            if(input_name=="basic_mem2reg"):
-                result_ll = name + ".ll"
-                is_alloca=0
-                with open(output_folder+"/"+result_ll) as res:
-                    try:
-                        resfile = res.readlines()
-                    except Exception as e:
-                        print("\033[91mUnknown Error on \033[0m"+result_ll+", \033[91mPlease check your output file\033[0m")
-                    else:
-                        for line in resfile:
-                            if "alloca" in line:
-                                print("\033[91mOptimize Test Failed on \033[0m"+file)
-                                is_alloca=1
-                                break  
-                        if(is_alloca==0):
-                            print("\033[92mOptimize Test Passed on \033[0m"+file)  
-    
+                result_flag = execute_ir(
+                    input_folder+'/'+file,
+                    output_folder+'/'+name+".ll",
+                    opt_arg,
+                    "none",
+                    input_folder+'/'+output,
+                    "tmp.out",
+                )
+
+            if not result_flag:
+                print_optimize_status(file, False)
+                continue
+
+            checker = FOLDER_CHECKERS.get(input_name, default_check)
+            checker(output_folder, name, file)
+
 os.system("rm tmp.out")
 os.system("rm a.out")

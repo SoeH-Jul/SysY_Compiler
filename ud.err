@@ -1,0 +1,3 @@
+Semantic check failed with 2 errors.
+Error: Undefined variable 'z' at line 7
+Error: While condition must be scalar(boolean/numeric) at line 7

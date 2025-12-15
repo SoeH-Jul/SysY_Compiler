@@ -35,7 +35,7 @@
 // private implementation details that can be changed or removed.
 
 // "%code top" blocks.
-#line 32 "frontend/parser/yacc.y"
+#line 33 "frontend/parser/yacc.y"
 
 #include <iostream>
 
@@ -84,14 +84,17 @@ static YaccParser::symbol_type yylex(Scanner& scanner, Parser& parser)
    the previous symbol: RHS[0] (always defined).  */
 
 #ifndef YYLLOC_DEFAULT
-#define YYLLOC_DEFAULT(Current, Rhs, N)                                  \
-    do                                                                   \
-        if (N)                                                           \
-        {                                                                \
-            (Current).begin = YYRHSLOC(Rhs, 1).begin;                    \
-            (Current).end   = YYRHSLOC(Rhs, N).end;                      \
-        }                                                                \
-        else { (Current).begin = (Current).end = YYRHSLOC(Rhs, 0).end; } \
+#define YYLLOC_DEFAULT(Current, Rhs, N)                             \
+    do                                                              \
+        if (N)                                                      \
+        {                                                           \
+            (Current).begin = YYRHSLOC(Rhs, 1).begin;               \
+            (Current).end   = YYRHSLOC(Rhs, N).end;                 \
+        }                                                           \
+        else                                                        \
+        {                                                           \
+            (Current).begin = (Current).end = YYRHSLOC(Rhs, 0).end; \
+        }                                                           \
     while (false)
 #endif
 
@@ -103,7 +106,8 @@ static YaccParser::symbol_type yylex(Scanner& scanner, Parser& parser)
     if (yydebug_) (*yycdebug_)
 
 #define YY_SYMBOL_PRINT(Title, Symbol)     \
-    do {                                   \
+    do                                     \
+    {                                      \
         if (yydebug_)                      \
         {                                  \
             *yycdebug_ << Title << ' ';    \
@@ -113,12 +117,14 @@ static YaccParser::symbol_type yylex(Scanner& scanner, Parser& parser)
     } while (false)
 
 #define YY_REDUCE_PRINT(Rule)                 \
-    do {                                      \
+    do                                        \
+    {                                         \
         if (yydebug_) yy_reduce_print_(Rule); \
     } while (false)
 
 #define YY_STACK_PRINT()                 \
-    do {                                 \
+    do                                   \
+    {                                    \
         if (yydebug_) yy_stack_print_(); \
     } while (false)
 
@@ -971,7 +977,7 @@ namespace FE
                     switch (yyn)
                     {
                         case 2:  // PROGRAM: GLOBAL_DECL_LIST
-#line 177 "frontend/parser/yacc.y"
+#line 178 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::Root*>() =
                                 new Root(yystack_[0].value.as<std::vector<FE::AST::StmtNode*>*>());
@@ -981,7 +987,7 @@ namespace FE
                         break;
 
                         case 3:  // GLOBAL_DECL_LIST: GLOBAL_DECL
-#line 184 "frontend/parser/yacc.y"
+#line 185 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::StmtNode*>*>() = new std::vector<StmtNode*>();
                             if (yystack_[0].value.as<FE::AST::StmtNode*>())
@@ -992,7 +998,7 @@ namespace FE
                         break;
 
                         case 4:  // GLOBAL_DECL_LIST: GLOBAL_DECL_LIST GLOBAL_DECL
-#line 188 "frontend/parser/yacc.y"
+#line 189 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::StmtNode*>*>() =
                                 yystack_[1].value.as<std::vector<FE::AST::StmtNode*>*>();
@@ -1004,7 +1010,7 @@ namespace FE
                         break;
 
                         case 5:  // GLOBAL_DECL: TYPE IDENT LPAREN PARAM_DECLARATOR_LIST RPAREN FUNC_BODY
-#line 197 "frontend/parser/yacc.y"
+#line 198 "frontend/parser/yacc.y"
                         {
                             Entry* entry = Entry::getEntry(yystack_[4].value.as<std::string>());
                             yylhs.value.as<FE::AST::StmtNode*>() =
@@ -1019,7 +1025,7 @@ namespace FE
                         break;
 
                         case 6:  // GLOBAL_DECL: TYPE IDENT SEMICOLON
-#line 203 "frontend/parser/yacc.y"
+#line 204 "frontend/parser/yacc.y"
                         {
                             Entry*         entry   = Entry::getEntry(yystack_[1].value.as<std::string>());
                             ExprNode*      lval    = new LeftValExpr(entry,
@@ -1047,7 +1053,7 @@ namespace FE
                         break;
 
                         case 7:  // GLOBAL_DECL: TYPE IDENT ASSIGN NOCOMMA_EXPR SEMICOLON
-#line 216 "frontend/parser/yacc.y"
+#line 217 "frontend/parser/yacc.y"
                         {
                             Entry*         entry   = Entry::getEntry(yystack_[3].value.as<std::string>());
                             ExprNode*      lval    = new LeftValExpr(entry,
@@ -1078,7 +1084,7 @@ namespace FE
                         break;
 
                         case 8:  // GLOBAL_DECL: TYPE IDENT ARRAY_DIM_LIST SEMICOLON
-#line 230 "frontend/parser/yacc.y"
+#line 231 "frontend/parser/yacc.y"
                         {
                             Entry*         entry   = Entry::getEntry(yystack_[2].value.as<std::string>());
                             ExprNode*      lval    = new LeftValExpr(entry,
@@ -1107,7 +1113,7 @@ namespace FE
 
                         case 9:  // GLOBAL_DECL: TYPE IDENT ARRAY_DIM_LIST ASSIGN LBRACE INITIALIZER_LIST RBRACE
                                  // SEMICOLON
-#line 243 "frontend/parser/yacc.y"
+#line 244 "frontend/parser/yacc.y"
                         {
                             Entry*    entry = Entry::getEntry(yystack_[6].value.as<std::string>());
                             ExprNode* lval  = new LeftValExpr(entry,
@@ -1139,7 +1145,7 @@ namespace FE
                         break;
 
                         case 10:  // GLOBAL_DECL: TYPE IDENT ARRAY_DIM_LIST ASSIGN LBRACE RBRACE SEMICOLON
-#line 257 "frontend/parser/yacc.y"
+#line 258 "frontend/parser/yacc.y"
                         {
                             Entry*         entry     = Entry::getEntry(yystack_[5].value.as<std::string>());
                             ExprNode*      lval      = new LeftValExpr(entry,
@@ -1171,7 +1177,7 @@ namespace FE
                         break;
 
                         case 11:  // GLOBAL_DECL: TYPE IDENT COMMA VAR_DECLARATOR_LIST SEMICOLON
-#line 272 "frontend/parser/yacc.y"
+#line 273 "frontend/parser/yacc.y"
                         {
                             Entry*         entry     = Entry::getEntry(yystack_[3].value.as<std::string>());
                             ExprNode*      lval      = new LeftValExpr(entry,
@@ -1200,7 +1206,7 @@ namespace FE
                         break;
 
                         case 12:  // GLOBAL_DECL: TYPE IDENT ASSIGN NOCOMMA_EXPR COMMA VAR_DECLARATOR_LIST SEMICOLON
-#line 285 "frontend/parser/yacc.y"
+#line 286 "frontend/parser/yacc.y"
                         {
                             Entry*         entry     = Entry::getEntry(yystack_[5].value.as<std::string>());
                             ExprNode*      lval      = new LeftValExpr(entry,
@@ -1231,7 +1237,7 @@ namespace FE
                         break;
 
                         case 13:  // GLOBAL_DECL: TYPE IDENT ARRAY_DIM_LIST COMMA VAR_DECLARATOR_LIST SEMICOLON
-#line 298 "frontend/parser/yacc.y"
+#line 299 "frontend/parser/yacc.y"
                         {
                             Entry*         entry     = Entry::getEntry(yystack_[4].value.as<std::string>());
                             ExprNode*      lval      = new LeftValExpr(entry,
@@ -1260,7 +1266,7 @@ namespace FE
 
                         case 14:  // GLOBAL_DECL: TYPE IDENT ARRAY_DIM_LIST ASSIGN LBRACE INITIALIZER_LIST RBRACE COMMA
                                   // VAR_DECLARATOR_LIST SEMICOLON
-#line 310 "frontend/parser/yacc.y"
+#line 311 "frontend/parser/yacc.y"
                         {
                             Entry*    entry = Entry::getEntry(yystack_[8].value.as<std::string>());
                             ExprNode* lval  = new LeftValExpr(entry,
@@ -1294,7 +1300,7 @@ namespace FE
 
                         case 15:  // GLOBAL_DECL: TYPE IDENT ARRAY_DIM_LIST ASSIGN LBRACE RBRACE COMMA
                                   // VAR_DECLARATOR_LIST SEMICOLON
-#line 324 "frontend/parser/yacc.y"
+#line 325 "frontend/parser/yacc.y"
                         {
                             Entry*         entry     = Entry::getEntry(yystack_[7].value.as<std::string>());
                             ExprNode*      lval      = new LeftValExpr(entry,
@@ -1327,7 +1333,7 @@ namespace FE
                         break;
 
                         case 16:  // GLOBAL_DECL: CONST TYPE IDENT SEMICOLON
-#line 339 "frontend/parser/yacc.y"
+#line 340 "frontend/parser/yacc.y"
                         {
                             Entry*         entry   = Entry::getEntry(yystack_[1].value.as<std::string>());
                             ExprNode*      lval    = new LeftValExpr(entry,
@@ -1355,7 +1361,7 @@ namespace FE
                         break;
 
                         case 17:  // GLOBAL_DECL: CONST TYPE IDENT ASSIGN NOCOMMA_EXPR SEMICOLON
-#line 351 "frontend/parser/yacc.y"
+#line 352 "frontend/parser/yacc.y"
                         {
                             Entry*         entry   = Entry::getEntry(yystack_[3].value.as<std::string>());
                             ExprNode*      lval    = new LeftValExpr(entry,
@@ -1386,7 +1392,7 @@ namespace FE
                         break;
 
                         case 18:  // GLOBAL_DECL: CONST TYPE IDENT ARRAY_DIM_LIST SEMICOLON
-#line 364 "frontend/parser/yacc.y"
+#line 365 "frontend/parser/yacc.y"
                         {
                             Entry*         entry   = Entry::getEntry(yystack_[2].value.as<std::string>());
                             ExprNode*      lval    = new LeftValExpr(entry,
@@ -1415,7 +1421,7 @@ namespace FE
 
                         case 19:  // GLOBAL_DECL: CONST TYPE IDENT ARRAY_DIM_LIST ASSIGN LBRACE INITIALIZER_LIST RBRACE
                                   // SEMICOLON
-#line 376 "frontend/parser/yacc.y"
+#line 377 "frontend/parser/yacc.y"
                         {
                             Entry*    entry = Entry::getEntry(yystack_[6].value.as<std::string>());
                             ExprNode* lval  = new LeftValExpr(entry,
@@ -1447,7 +1453,7 @@ namespace FE
                         break;
 
                         case 20:  // GLOBAL_DECL: CONST TYPE IDENT ARRAY_DIM_LIST ASSIGN LBRACE RBRACE SEMICOLON
-#line 390 "frontend/parser/yacc.y"
+#line 391 "frontend/parser/yacc.y"
                         {
                             Entry*         entry     = Entry::getEntry(yystack_[5].value.as<std::string>());
                             ExprNode*      lval      = new LeftValExpr(entry,
@@ -1479,7 +1485,7 @@ namespace FE
                         break;
 
                         case 21:  // GLOBAL_DECL: CONST TYPE IDENT COMMA VAR_DECLARATOR_LIST SEMICOLON
-#line 404 "frontend/parser/yacc.y"
+#line 405 "frontend/parser/yacc.y"
                         {
                             Entry*         entry     = Entry::getEntry(yystack_[3].value.as<std::string>());
                             ExprNode*      lval      = new LeftValExpr(entry,
@@ -1508,7 +1514,7 @@ namespace FE
 
                         case 22:  // GLOBAL_DECL: CONST TYPE IDENT ASSIGN NOCOMMA_EXPR COMMA VAR_DECLARATOR_LIST
                                   // SEMICOLON
-#line 416 "frontend/parser/yacc.y"
+#line 417 "frontend/parser/yacc.y"
                         {
                             Entry*         entry     = Entry::getEntry(yystack_[5].value.as<std::string>());
                             ExprNode*      lval      = new LeftValExpr(entry,
@@ -1539,7 +1545,7 @@ namespace FE
                         break;
 
                         case 23:  // GLOBAL_DECL: SLASH_COMMENT
-#line 429 "frontend/parser/yacc.y"
+#line 430 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = nullptr;
                         }
@@ -1547,7 +1553,7 @@ namespace FE
                         break;
 
                         case 24:  // STMT_LIST: STMT
-#line 433 "frontend/parser/yacc.y"
+#line 434 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::StmtNode*>*>() = new std::vector<StmtNode*>();
                             if (yystack_[0].value.as<FE::AST::StmtNode*>())
@@ -1558,7 +1564,7 @@ namespace FE
                         break;
 
                         case 25:  // STMT_LIST: STMT_LIST STMT
-#line 437 "frontend/parser/yacc.y"
+#line 438 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::StmtNode*>*>() =
                                 yystack_[1].value.as<std::vector<FE::AST::StmtNode*>*>();
@@ -1570,7 +1576,7 @@ namespace FE
                         break;
 
                         case 26:  // STMT: EXPR_STMT
-#line 445 "frontend/parser/yacc.y"
+#line 446 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = yystack_[0].value.as<FE::AST::StmtNode*>();
                         }
@@ -1578,7 +1584,7 @@ namespace FE
                         break;
 
                         case 27:  // STMT: BLOCK_STMT
-#line 446 "frontend/parser/yacc.y"
+#line 447 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = yystack_[0].value.as<FE::AST::StmtNode*>();
                         }
@@ -1586,7 +1592,7 @@ namespace FE
                         break;
 
                         case 28:  // STMT: RETURN_STMT
-#line 447 "frontend/parser/yacc.y"
+#line 448 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = yystack_[0].value.as<FE::AST::StmtNode*>();
                         }
@@ -1594,7 +1600,7 @@ namespace FE
                         break;
 
                         case 29:  // STMT: IF_STMT
-#line 448 "frontend/parser/yacc.y"
+#line 449 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = yystack_[0].value.as<FE::AST::StmtNode*>();
                         }
@@ -1602,7 +1608,7 @@ namespace FE
                         break;
 
                         case 30:  // STMT: WHILE_STMT
-#line 449 "frontend/parser/yacc.y"
+#line 450 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = yystack_[0].value.as<FE::AST::StmtNode*>();
                         }
@@ -1610,7 +1616,7 @@ namespace FE
                         break;
 
                         case 31:  // STMT: FOR_STMT
-#line 450 "frontend/parser/yacc.y"
+#line 451 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = yystack_[0].value.as<FE::AST::StmtNode*>();
                         }
@@ -1618,7 +1624,7 @@ namespace FE
                         break;
 
                         case 32:  // STMT: BREAK_STMT
-#line 451 "frontend/parser/yacc.y"
+#line 452 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = yystack_[0].value.as<FE::AST::StmtNode*>();
                         }
@@ -1626,7 +1632,7 @@ namespace FE
                         break;
 
                         case 33:  // STMT: CONTINUE_STMT
-#line 452 "frontend/parser/yacc.y"
+#line 453 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = yystack_[0].value.as<FE::AST::StmtNode*>();
                         }
@@ -1634,7 +1640,7 @@ namespace FE
                         break;
 
                         case 34:  // STMT: SEMICOLON
-#line 453 "frontend/parser/yacc.y"
+#line 454 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = nullptr;
                         }
@@ -1642,7 +1648,7 @@ namespace FE
                         break;
 
                         case 35:  // STMT: SLASH_COMMENT
-#line 454 "frontend/parser/yacc.y"
+#line 455 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = nullptr;
                         }
@@ -1650,7 +1656,7 @@ namespace FE
                         break;
 
                         case 36:  // STMT: LOCAL_VAR_DECL
-#line 457 "frontend/parser/yacc.y"
+#line 458 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() =
                                 new VarDeclStmt(yystack_[0].value.as<FE::AST::VarDeclaration*>(),
@@ -1661,7 +1667,7 @@ namespace FE
                         break;
 
                         case 37:  // CONTINUE_STMT: CONTINUE SEMICOLON
-#line 465 "frontend/parser/yacc.y"
+#line 466 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() =
                                 new ContinueStmt(static_cast<int>(yystack_[1].location.begin.line),
@@ -1671,7 +1677,7 @@ namespace FE
                         break;
 
                         case 38:  // EXPR_STMT: EXPR SEMICOLON
-#line 471 "frontend/parser/yacc.y"
+#line 472 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() =
                                 new ExprStmt(yystack_[1].value.as<FE::AST::ExprNode*>(),
@@ -1682,7 +1688,7 @@ namespace FE
                         break;
 
                         case 39:  // VAR_DECLARATION: VAR_TYPE VAR_DECLARATOR_LIST
-#line 478 "frontend/parser/yacc.y"
+#line 479 "frontend/parser/yacc.y"
                         {  // 确保变量声明的优先级
                             yylhs.value.as<FE::AST::VarDeclaration*>() =
                                 new VarDeclaration(yystack_[1].value.as<FE::AST::Type*>(),
@@ -1695,7 +1701,7 @@ namespace FE
                         break;
 
                         case 40:  // VAR_DECLARATION: CONST VAR_TYPE VAR_DECLARATOR_LIST
-#line 481 "frontend/parser/yacc.y"
+#line 482 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::VarDeclaration*>() =
                                 new VarDeclaration(yystack_[1].value.as<FE::AST::Type*>(),
@@ -1708,7 +1714,7 @@ namespace FE
                         break;
 
                         case 41:  // LOCAL_VAR_DECL: VAR_TYPE VAR_DECLARATOR_LIST SEMICOLON
-#line 492 "frontend/parser/yacc.y"
+#line 496 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::VarDeclaration*>() =
                                 new VarDeclaration(yystack_[2].value.as<FE::AST::Type*>(),
@@ -1721,7 +1727,7 @@ namespace FE
                         break;
 
                         case 42:  // LOCAL_VAR_DECL: CONST VAR_TYPE VAR_DECLARATOR_LIST SEMICOLON
-#line 498 "frontend/parser/yacc.y"
+#line 502 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::VarDeclaration*>() =
                                 new VarDeclaration(yystack_[2].value.as<FE::AST::Type*>(),
@@ -1734,7 +1740,7 @@ namespace FE
                         break;
 
                         case 43:  // FUNC_BODY: LBRACE RBRACE
-#line 507 "frontend/parser/yacc.y"
+#line 511 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = new BlockStmt(new std::vector<StmtNode*>(),
                                 static_cast<int>(yystack_[1].location.begin.line),
@@ -1744,7 +1750,7 @@ namespace FE
                         break;
 
                         case 44:  // FUNC_BODY: LBRACE STMT_LIST RBRACE
-#line 510 "frontend/parser/yacc.y"
+#line 514 "frontend/parser/yacc.y"
                         {
                             if (!yystack_[1].value.as<std::vector<FE::AST::StmtNode*>*>())
                                 yystack_[1].value.as<std::vector<FE::AST::StmtNode*>*>() = new std::vector<StmtNode*>();
@@ -1757,7 +1763,7 @@ namespace FE
                         break;
 
                         case 45:  // FOR_STMT: FOR LPAREN VAR_DECLARATION SEMICOLON EXPR SEMICOLON EXPR RPAREN STMT
-#line 517 "frontend/parser/yacc.y"
+#line 521 "frontend/parser/yacc.y"
                         {
                             VarDeclStmt* initStmt = new VarDeclStmt(yystack_[6].value.as<FE::AST::VarDeclaration*>(),
                                 static_cast<int>(yystack_[6].value.as<FE::AST::VarDeclaration*>()->line_num),
@@ -1773,7 +1779,7 @@ namespace FE
                         break;
 
                         case 46:  // FOR_STMT: FOR LPAREN EXPR SEMICOLON EXPR SEMICOLON EXPR RPAREN STMT
-#line 521 "frontend/parser/yacc.y"
+#line 525 "frontend/parser/yacc.y"
                         {
                             StmtNode* initStmt =
                                 (yystack_[6].value.as<FE::AST::ExprNode*>())
@@ -1792,7 +1798,7 @@ namespace FE
                         break;
 
                         case 47:  // IF_STMT: IF LPAREN EXPR RPAREN STMT
-#line 528 "frontend/parser/yacc.y"
+#line 532 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() =
                                 new IfStmt(yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -1805,7 +1811,7 @@ namespace FE
                         break;
 
                         case 48:  // IF_STMT: IF LPAREN EXPR RPAREN STMT ELSE STMT
-#line 531 "frontend/parser/yacc.y"
+#line 535 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() =
                                 new IfStmt(yystack_[4].value.as<FE::AST::ExprNode*>(),
@@ -1818,7 +1824,7 @@ namespace FE
                         break;
 
                         case 49:  // WHILE_STMT: WHILE LPAREN EXPR RPAREN STMT
-#line 537 "frontend/parser/yacc.y"
+#line 541 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() =
                                 new WhileStmt(yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -1830,7 +1836,7 @@ namespace FE
                         break;
 
                         case 50:  // RETURN_STMT: RETURN SEMICOLON
-#line 543 "frontend/parser/yacc.y"
+#line 547 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = new ReturnStmt(nullptr,
                                 static_cast<int>(yystack_[1].location.begin.line),
@@ -1840,7 +1846,7 @@ namespace FE
                         break;
 
                         case 51:  // RETURN_STMT: RETURN EXPR SEMICOLON
-#line 546 "frontend/parser/yacc.y"
+#line 550 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() =
                                 new ReturnStmt(yystack_[1].value.as<FE::AST::ExprNode*>(),
@@ -1851,7 +1857,7 @@ namespace FE
                         break;
 
                         case 52:  // BREAK_STMT: BREAK SEMICOLON
-#line 552 "frontend/parser/yacc.y"
+#line 556 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() =
                                 new BreakStmt(static_cast<int>(yystack_[1].location.begin.line),
@@ -1861,7 +1867,7 @@ namespace FE
                         break;
 
                         case 53:  // BLOCK_STMT: LBRACE RBRACE
-#line 558 "frontend/parser/yacc.y"
+#line 562 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() = new BlockStmt(new std::vector<StmtNode*>(),
                                 static_cast<int>(yystack_[1].location.begin.line),
@@ -1871,7 +1877,7 @@ namespace FE
                         break;
 
                         case 54:  // BLOCK_STMT: LBRACE STMT_LIST RBRACE
-#line 561 "frontend/parser/yacc.y"
+#line 565 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::StmtNode*>() =
                                 new BlockStmt(yystack_[1].value.as<std::vector<FE::AST::StmtNode*>*>(),
@@ -1882,7 +1888,7 @@ namespace FE
                         break;
 
                         case 55:  // PARAM_DECLARATOR: TYPE IDENT
-#line 568 "frontend/parser/yacc.y"
+#line 572 "frontend/parser/yacc.y"
                         {
                             Entry* entry = Entry::getEntry(yystack_[0].value.as<std::string>());
                             yylhs.value.as<FE::AST::ParamDeclarator*>() =
@@ -1896,7 +1902,7 @@ namespace FE
                         break;
 
                         case 56:  // PARAM_DECLARATOR: TYPE IDENT LBRACKET RBRACKET
-#line 572 "frontend/parser/yacc.y"
+#line 576 "frontend/parser/yacc.y"
                         {
                             std::vector<ExprNode*>* dim = new std::vector<ExprNode*>();
                             dim->emplace_back(new LiteralExpr(-1,
@@ -1914,7 +1920,7 @@ namespace FE
                         break;
 
                         case 57:  // PARAM_DECLARATOR: TYPE IDENT LBRACKET INT_CONST RBRACKET
-#line 578 "frontend/parser/yacc.y"
+#line 582 "frontend/parser/yacc.y"
                         {
                             std::vector<ExprNode*>* dim = new std::vector<ExprNode*>();
                             dim->emplace_back(new LiteralExpr(yystack_[1].value.as<int>(),
@@ -1932,7 +1938,7 @@ namespace FE
                         break;
 
                         case 58:  // PARAM_DECLARATOR: TYPE IDENT LBRACKET RBRACKET ARRAY_DIM_LIST
-#line 585 "frontend/parser/yacc.y"
+#line 589 "frontend/parser/yacc.y"
                         {
                             std::vector<ExprNode*>* dim = new std::vector<ExprNode*>();
                             // 第一个空维度用 -1 表示
@@ -1955,7 +1961,7 @@ namespace FE
                         break;
 
                         case 59:  // PARAM_DECLARATOR_LIST: %empty
-#line 598 "frontend/parser/yacc.y"
+#line 602 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::ParamDeclarator*>*>() =
                                 new std::vector<ParamDeclarator*>();
@@ -1964,7 +1970,7 @@ namespace FE
                         break;
 
                         case 60:  // PARAM_DECLARATOR_LIST: PARAM_DECLARATOR
-#line 601 "frontend/parser/yacc.y"
+#line 605 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::ParamDeclarator*>*>() =
                                 new std::vector<ParamDeclarator*>();
@@ -1975,7 +1981,7 @@ namespace FE
                         break;
 
                         case 61:  // PARAM_DECLARATOR_LIST: PARAM_DECLARATOR_LIST COMMA PARAM_DECLARATOR
-#line 605 "frontend/parser/yacc.y"
+#line 609 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::ParamDeclarator*>*>() =
                                 yystack_[2].value.as<std::vector<FE::AST::ParamDeclarator*>*>();
@@ -1986,7 +1992,7 @@ namespace FE
                         break;
 
                         case 62:  // ARRAY_DIM_EXPR: LBRACKET NOCOMMA_EXPR RBRACKET
-#line 614 "frontend/parser/yacc.y"
+#line 618 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[1].value.as<FE::AST::ExprNode*>();
                         }
@@ -1994,7 +2000,7 @@ namespace FE
                         break;
 
                         case 63:  // ARRAY_DIM_LIST: ARRAY_DIM_EXPR
-#line 621 "frontend/parser/yacc.y"
+#line 625 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::ExprNode*>*>() = new std::vector<ExprNode*>();
                             yylhs.value.as<std::vector<FE::AST::ExprNode*>*>()->push_back(
@@ -2004,7 +2010,7 @@ namespace FE
                         break;
 
                         case 64:  // ARRAY_DIM_LIST: ARRAY_DIM_LIST ARRAY_DIM_EXPR
-#line 625 "frontend/parser/yacc.y"
+#line 629 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::ExprNode*>*>() =
                                 yystack_[1].value.as<std::vector<FE::AST::ExprNode*>*>();
@@ -2015,7 +2021,7 @@ namespace FE
                         break;
 
                         case 65:  // VAR_DECLARATOR: IDENT
-#line 633 "frontend/parser/yacc.y"
+#line 637 "frontend/parser/yacc.y"
                         {  // 普通变量（无初始化）
                             Entry*    entry = Entry::getEntry(yystack_[0].value.as<std::string>());
                             ExprNode* lval  = new LeftValExpr(entry,
@@ -2031,7 +2037,7 @@ namespace FE
                         break;
 
                         case 66:  // VAR_DECLARATOR: IDENT ASSIGN NOCOMMA_EXPR
-#line 638 "frontend/parser/yacc.y"
+#line 642 "frontend/parser/yacc.y"
                         {  // 普通变量（带初始化）
                             Entry*    entry = Entry::getEntry(yystack_[2].value.as<std::string>());
                             ExprNode* lval  = new LeftValExpr(entry,
@@ -2050,7 +2056,7 @@ namespace FE
                         break;
 
                         case 67:  // VAR_DECLARATOR: IDENT ARRAY_DIM_LIST
-#line 644 "frontend/parser/yacc.y"
+#line 648 "frontend/parser/yacc.y"
                         {  // 数组变量（无初始化）
                             Entry*    entry = Entry::getEntry(yystack_[1].value.as<std::string>());
                             ExprNode* lval  = new LeftValExpr(entry,
@@ -2066,7 +2072,7 @@ namespace FE
                         break;
 
                         case 68:  // VAR_DECLARATOR: IDENT ARRAY_DIM_LIST ASSIGN LBRACE INITIALIZER_LIST RBRACE
-#line 649 "frontend/parser/yacc.y"
+#line 653 "frontend/parser/yacc.y"
                         {  // 数组变量（带列表初始化）
                             Entry*    entry = Entry::getEntry(yystack_[5].value.as<std::string>());
                             ExprNode* lval  = new LeftValExpr(entry,
@@ -2086,7 +2092,7 @@ namespace FE
                         break;
 
                         case 69:  // VAR_DECLARATOR: IDENT ARRAY_DIM_LIST ASSIGN LBRACE RBRACE
-#line 656 "frontend/parser/yacc.y"
+#line 660 "frontend/parser/yacc.y"
                         {  // int a[5] = {};
                             Entry*    entry     = Entry::getEntry(yystack_[4].value.as<std::string>());
                             ExprNode* lval      = new LeftValExpr(entry,
@@ -2106,7 +2112,7 @@ namespace FE
                         break;
 
                         case 70:  // VAR_DECLARATOR_LIST: VAR_DECLARATOR
-#line 666 "frontend/parser/yacc.y"
+#line 670 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::VarDeclarator*>*>() = new std::vector<VarDeclarator*>();
                             yylhs.value.as<std::vector<FE::AST::VarDeclarator*>*>()->push_back(
@@ -2116,7 +2122,7 @@ namespace FE
                         break;
 
                         case 71:  // VAR_DECLARATOR_LIST: VAR_DECLARATOR_LIST COMMA VAR_DECLARATOR
-#line 670 "frontend/parser/yacc.y"
+#line 674 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::VarDeclarator*>*>() =
                                 yystack_[2].value.as<std::vector<FE::AST::VarDeclarator*>*>();
@@ -2127,7 +2133,7 @@ namespace FE
                         break;
 
                         case 72:  // INITIALIZER: NOCOMMA_EXPR
-#line 678 "frontend/parser/yacc.y"
+#line 682 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::InitDecl*>() =
                                 new Initializer(yystack_[0].value.as<FE::AST::ExprNode*>(),
@@ -2138,7 +2144,7 @@ namespace FE
                         break;
 
                         case 73:  // INITIALIZER: LBRACE INITIALIZER_LIST RBRACE
-#line 681 "frontend/parser/yacc.y"
+#line 685 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::InitDecl*>() =
                                 new InitializerList(yystack_[1].value.as<std::vector<FE::AST::InitDecl*>*>(),
@@ -2149,7 +2155,7 @@ namespace FE
                         break;
 
                         case 74:  // INITIALIZER: LBRACE RBRACE
-#line 684 "frontend/parser/yacc.y"
+#line 688 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::InitDecl*>() = new InitializerList(new std::vector<InitDecl*>(),
                                 static_cast<int>(yystack_[1].location.begin.line),
@@ -2159,7 +2165,7 @@ namespace FE
                         break;
 
                         case 75:  // INITIALIZER_LIST: INITIALIZER
-#line 691 "frontend/parser/yacc.y"
+#line 695 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::InitDecl*>*>() = new std::vector<InitDecl*>();
                             yylhs.value.as<std::vector<FE::AST::InitDecl*>*>()->push_back(
@@ -2169,7 +2175,7 @@ namespace FE
                         break;
 
                         case 76:  // INITIALIZER_LIST: INITIALIZER_LIST COMMA INITIALIZER
-#line 695 "frontend/parser/yacc.y"
+#line 699 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::InitDecl*>*>() =
                                 yystack_[2].value.as<std::vector<FE::AST::InitDecl*>*>();
@@ -2180,7 +2186,7 @@ namespace FE
                         break;
 
                         case 77:  // INITIALIZER_LIST: INITIALIZER_LIST COMMA
-#line 699 "frontend/parser/yacc.y"
+#line 703 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::InitDecl*>*>() =
                                 yystack_[1].value.as<std::vector<FE::AST::InitDecl*>*>();
@@ -2189,7 +2195,7 @@ namespace FE
                         break;
 
                         case 78:  // EXPR_LIST: NOCOMMA_EXPR
-#line 706 "frontend/parser/yacc.y"
+#line 710 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::ExprNode*>*>() = new std::vector<ExprNode*>();
                             yylhs.value.as<std::vector<FE::AST::ExprNode*>*>()->push_back(
@@ -2199,7 +2205,7 @@ namespace FE
                         break;
 
                         case 79:  // EXPR_LIST: EXPR_LIST COMMA NOCOMMA_EXPR
-#line 710 "frontend/parser/yacc.y"
+#line 714 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<std::vector<FE::AST::ExprNode*>*>() =
                                 yystack_[2].value.as<std::vector<FE::AST::ExprNode*>*>();
@@ -2210,7 +2216,7 @@ namespace FE
                         break;
 
                         case 80:  // EXPR: NOCOMMA_EXPR
-#line 718 "frontend/parser/yacc.y"
+#line 722 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
@@ -2218,7 +2224,7 @@ namespace FE
                         break;
 
                         case 81:  // EXPR: EXPR COMMA NOCOMMA_EXPR
-#line 721 "frontend/parser/yacc.y"
+#line 725 "frontend/parser/yacc.y"
                         {
                             if (yystack_[2].value.as<FE::AST::ExprNode*>()->isCommaExpr())
                             {
@@ -2240,7 +2246,7 @@ namespace FE
                         break;
 
                         case 82:  // NOCOMMA_EXPR: LOGICAL_OR_EXPR
-#line 736 "frontend/parser/yacc.y"
+#line 740 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
@@ -2248,7 +2254,7 @@ namespace FE
                         break;
 
                         case 83:  // NOCOMMA_EXPR: ASSIGN_EXPR
-#line 737 "frontend/parser/yacc.y"
+#line 741 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
@@ -2256,7 +2262,7 @@ namespace FE
                         break;
 
                         case 84:  // LOGICAL_OR_EXPR: LOGICAL_AND_EXPR
-#line 742 "frontend/parser/yacc.y"
+#line 746 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
@@ -2264,7 +2270,7 @@ namespace FE
                         break;
 
                         case 85:  // LOGICAL_OR_EXPR: LOGICAL_OR_EXPR OR LOGICAL_AND_EXPR
-#line 743 "frontend/parser/yacc.y"
+#line 747 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::OR,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2276,7 +2282,7 @@ namespace FE
                         break;
 
                         case 86:  // LOGICAL_AND_EXPR: EQUALITY_EXPR
-#line 750 "frontend/parser/yacc.y"
+#line 754 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
@@ -2284,7 +2290,7 @@ namespace FE
                         break;
 
                         case 87:  // LOGICAL_AND_EXPR: LOGICAL_AND_EXPR AND EQUALITY_EXPR
-#line 751 "frontend/parser/yacc.y"
+#line 755 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::AND,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2296,7 +2302,7 @@ namespace FE
                         break;
 
                         case 88:  // EQUALITY_EXPR: RELATIONAL_EXPR
-#line 758 "frontend/parser/yacc.y"
+#line 762 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
@@ -2304,7 +2310,7 @@ namespace FE
                         break;
 
                         case 89:  // EQUALITY_EXPR: EQUALITY_EXPR EQ RELATIONAL_EXPR
-#line 759 "frontend/parser/yacc.y"
+#line 763 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::EQ,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2316,7 +2322,7 @@ namespace FE
                         break;
 
                         case 90:  // EQUALITY_EXPR: EQUALITY_EXPR NEQ RELATIONAL_EXPR
-#line 762 "frontend/parser/yacc.y"
+#line 766 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::NEQ,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2328,7 +2334,7 @@ namespace FE
                         break;
 
                         case 91:  // RELATIONAL_EXPR: ADDSUB_EXPR
-#line 769 "frontend/parser/yacc.y"
+#line 773 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
@@ -2336,7 +2342,7 @@ namespace FE
                         break;
 
                         case 92:  // RELATIONAL_EXPR: RELATIONAL_EXPR LT ADDSUB_EXPR
-#line 770 "frontend/parser/yacc.y"
+#line 774 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::LT,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2348,7 +2354,7 @@ namespace FE
                         break;
 
                         case 93:  // RELATIONAL_EXPR: RELATIONAL_EXPR GT ADDSUB_EXPR
-#line 773 "frontend/parser/yacc.y"
+#line 777 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::GT,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2360,7 +2366,7 @@ namespace FE
                         break;
 
                         case 94:  // RELATIONAL_EXPR: RELATIONAL_EXPR LE ADDSUB_EXPR
-#line 776 "frontend/parser/yacc.y"
+#line 780 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::LE,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2372,7 +2378,7 @@ namespace FE
                         break;
 
                         case 95:  // RELATIONAL_EXPR: RELATIONAL_EXPR GE ADDSUB_EXPR
-#line 779 "frontend/parser/yacc.y"
+#line 783 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::GE,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2384,7 +2390,7 @@ namespace FE
                         break;
 
                         case 96:  // ADDSUB_EXPR: MULDIV_EXPR
-#line 786 "frontend/parser/yacc.y"
+#line 790 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
@@ -2392,7 +2398,7 @@ namespace FE
                         break;
 
                         case 97:  // ADDSUB_EXPR: ADDSUB_EXPR PLUS MULDIV_EXPR
-#line 787 "frontend/parser/yacc.y"
+#line 791 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::ADD,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2404,7 +2410,7 @@ namespace FE
                         break;
 
                         case 98:  // ADDSUB_EXPR: ADDSUB_EXPR MINUS MULDIV_EXPR
-#line 790 "frontend/parser/yacc.y"
+#line 794 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::SUB,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2416,7 +2422,7 @@ namespace FE
                         break;
 
                         case 99:  // MULDIV_EXPR: UNARY_EXPR
-#line 797 "frontend/parser/yacc.y"
+#line 801 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
@@ -2424,7 +2430,7 @@ namespace FE
                         break;
 
                         case 100:  // MULDIV_EXPR: MULDIV_EXPR STAR UNARY_EXPR
-#line 798 "frontend/parser/yacc.y"
+#line 802 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::MUL,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2436,7 +2442,7 @@ namespace FE
                         break;
 
                         case 101:  // MULDIV_EXPR: MULDIV_EXPR SLASH UNARY_EXPR
-#line 801 "frontend/parser/yacc.y"
+#line 805 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::DIV,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2448,7 +2454,7 @@ namespace FE
                         break;
 
                         case 102:  // MULDIV_EXPR: MULDIV_EXPR MOD UNARY_EXPR
-#line 804 "frontend/parser/yacc.y"
+#line 808 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::MOD,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2460,7 +2466,7 @@ namespace FE
                         break;
 
                         case 103:  // UNARY_EXPR: BASIC_EXPR
-#line 811 "frontend/parser/yacc.y"
+#line 815 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
@@ -2468,7 +2474,7 @@ namespace FE
                         break;
 
                         case 104:  // UNARY_EXPR: UNARY_OP UNARY_EXPR
-#line 812 "frontend/parser/yacc.y"
+#line 816 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() =
                                 new UnaryExpr(yystack_[1].value.as<FE::AST::Operator>(),
@@ -2480,7 +2486,7 @@ namespace FE
                         break;
 
                         case 105:  // BASIC_EXPR: LITERAL_EXPR
-#line 819 "frontend/parser/yacc.y"
+#line 823 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
@@ -2488,7 +2494,7 @@ namespace FE
                         break;
 
                         case 106:  // BASIC_EXPR: LEFT_VAL_EXPR
-#line 820 "frontend/parser/yacc.y"
+#line 824 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
@@ -2496,7 +2502,7 @@ namespace FE
                         break;
 
                         case 107:  // BASIC_EXPR: LPAREN EXPR RPAREN
-#line 821 "frontend/parser/yacc.y"
+#line 825 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[1].value.as<FE::AST::ExprNode*>();
                         }
@@ -2504,7 +2510,7 @@ namespace FE
                         break;
 
                         case 108:  // BASIC_EXPR: FUNC_CALL_EXPR
-#line 822 "frontend/parser/yacc.y"
+#line 826 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::ExprNode*>() = yystack_[0].value.as<FE::AST::ExprNode*>();
                         }
@@ -2512,8 +2518,8 @@ namespace FE
                         break;
 
                         case 109:  // FUNC_CALL_EXPR: IDENT LPAREN RPAREN
-#line 827 "frontend/parser/yacc.y"
-                        {
+#line 831 "frontend/parser/yacc.y"
+                        {  // 无参数函数调用
                             std::string funcName = yystack_[2].value.as<std::string>();
                             Entry*      entry    = Entry::getEntry(funcName);
 
@@ -2537,8 +2543,8 @@ namespace FE
                         break;
 
                         case 110:  // FUNC_CALL_EXPR: IDENT LPAREN EXPR_LIST RPAREN
-#line 842 "frontend/parser/yacc.y"
-                        {
+#line 846 "frontend/parser/yacc.y"
+                        {  // 有参数函数调用
                             Entry* entry                         = Entry::getEntry(yystack_[3].value.as<std::string>());
                             yylhs.value.as<FE::AST::ExprNode*>() = new CallExpr(entry,
                                 yystack_[1].value.as<std::vector<FE::AST::ExprNode*>*>(),
@@ -2549,7 +2555,7 @@ namespace FE
                         break;
 
                         case 111:  // ASSIGN_EXPR: LEFT_VAL_EXPR ASSIGN NOCOMMA_EXPR
-#line 854 "frontend/parser/yacc.y"
+#line 858 "frontend/parser/yacc.y"
                         {  // 赋值表达式
                             yylhs.value.as<FE::AST::ExprNode*>() = new BinaryExpr(Operator::ASSIGN,
                                 yystack_[2].value.as<FE::AST::ExprNode*>(),
@@ -2561,7 +2567,7 @@ namespace FE
                         break;
 
                         case 112:  // LEFT_VAL_EXPR: IDENT
-#line 861 "frontend/parser/yacc.y"
+#line 865 "frontend/parser/yacc.y"
                         {  // 普通变量（如 a）
                             Entry* entry                         = Entry::getEntry(yystack_[0].value.as<std::string>());
                             yylhs.value.as<FE::AST::ExprNode*>() = new LeftValExpr(entry,
@@ -2573,7 +2579,7 @@ namespace FE
                         break;
 
                         case 113:  // LEFT_VAL_EXPR: IDENT ARRAY_DIM_LIST
-#line 865 "frontend/parser/yacc.y"
+#line 869 "frontend/parser/yacc.y"
                         {  // 数组访问（如 a[10][20]）
                             Entry* entry                         = Entry::getEntry(yystack_[1].value.as<std::string>());
                             yylhs.value.as<FE::AST::ExprNode*>() = new LeftValExpr(entry,
@@ -2585,7 +2591,7 @@ namespace FE
                         break;
 
                         case 114:  // LITERAL_EXPR: INT_CONST
-#line 873 "frontend/parser/yacc.y"
+#line 877 "frontend/parser/yacc.y"
                         {  // int 常量
                             yylhs.value.as<FE::AST::ExprNode*>() = new LiteralExpr(yystack_[0].value.as<int>(),
                                 static_cast<int>(yystack_[0].location.begin.line),
@@ -2595,7 +2601,7 @@ namespace FE
                         break;
 
                         case 115:  // LITERAL_EXPR: LL_CONST
-#line 876 "frontend/parser/yacc.y"
+#line 880 "frontend/parser/yacc.y"
                         {  // long long 常量
                             yylhs.value.as<FE::AST::ExprNode*>() = new LiteralExpr(yystack_[0].value.as<long long>(),
                                 static_cast<int>(yystack_[0].location.begin.line),
@@ -2605,7 +2611,7 @@ namespace FE
                         break;
 
                         case 116:  // LITERAL_EXPR: FLOAT_CONST
-#line 879 "frontend/parser/yacc.y"
+#line 883 "frontend/parser/yacc.y"
                         {  // float 常量（double 转 float）
                             yylhs.value.as<FE::AST::ExprNode*>() =
                                 new LiteralExpr(static_cast<float>(yystack_[0].value.as<double>()),
@@ -2616,7 +2622,7 @@ namespace FE
                         break;
 
                         case 117:  // TYPE: INT
-#line 886 "frontend/parser/yacc.y"
+#line 890 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::Type*>() = TypeFactory::getBasicType(Type_t::INT);
                         }
@@ -2624,7 +2630,7 @@ namespace FE
                         break;
 
                         case 118:  // TYPE: FLOAT
-#line 887 "frontend/parser/yacc.y"
+#line 891 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::Type*>() = TypeFactory::getBasicType(Type_t::FLOAT);
                         }
@@ -2632,7 +2638,7 @@ namespace FE
                         break;
 
                         case 119:  // TYPE: VOID
-#line 888 "frontend/parser/yacc.y"
+#line 892 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::Type*>() = TypeFactory::getBasicType(Type_t::VOID);
                         }
@@ -2640,7 +2646,7 @@ namespace FE
                         break;
 
                         case 120:  // VAR_TYPE: INT
-#line 893 "frontend/parser/yacc.y"
+#line 897 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::Type*>() = TypeFactory::getBasicType(Type_t::INT);
                         }
@@ -2648,7 +2654,7 @@ namespace FE
                         break;
 
                         case 121:  // VAR_TYPE: FLOAT
-#line 894 "frontend/parser/yacc.y"
+#line 898 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::Type*>() = TypeFactory::getBasicType(Type_t::FLOAT);
                         }
@@ -2656,7 +2662,7 @@ namespace FE
                         break;
 
                         case 122:  // UNARY_OP: PLUS
-#line 899 "frontend/parser/yacc.y"
+#line 903 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::Operator>() = Operator::ADD;
                         }
@@ -2664,7 +2670,7 @@ namespace FE
                         break;
 
                         case 123:  // UNARY_OP: MINUS
-#line 900 "frontend/parser/yacc.y"
+#line 904 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::Operator>() = Operator::SUB;
                         }
@@ -2672,7 +2678,7 @@ namespace FE
                         break;
 
                         case 124:  // UNARY_OP: NOT
-#line 901 "frontend/parser/yacc.y"
+#line 905 "frontend/parser/yacc.y"
                         {
                             yylhs.value.as<FE::AST::Operator>() = Operator::NOT;
                         }
@@ -5130,32 +5136,31 @@ namespace FE
 
 #if YYDEBUG
     const short YaccParser ::yyrline_[] = {0,
-        177,
-        177,
-        184,
-        188,
-        197,
-        203,
-        216,
-        230,
-        243,
-        257,
-        272,
-        285,
-        298,
-        310,
-        324,
-        339,
-        351,
-        364,
-        376,
-        390,
-        404,
-        416,
-        429,
-        433,
-        437,
-        445,
+        178,
+        178,
+        185,
+        189,
+        198,
+        204,
+        217,
+        231,
+        244,
+        258,
+        273,
+        286,
+        299,
+        311,
+        325,
+        340,
+        352,
+        365,
+        377,
+        391,
+        405,
+        417,
+        430,
+        434,
+        438,
         446,
         447,
         448,
@@ -5165,95 +5170,96 @@ namespace FE
         452,
         453,
         454,
-        456,
-        465,
-        471,
-        478,
-        481,
-        491,
-        497,
-        507,
-        510,
-        517,
+        455,
+        457,
+        466,
+        472,
+        479,
+        482,
+        495,
+        501,
+        511,
+        514,
         521,
-        528,
-        531,
-        537,
-        543,
-        546,
-        552,
-        558,
-        561,
-        568,
+        525,
+        532,
+        535,
+        541,
+        547,
+        550,
+        556,
+        562,
+        565,
         572,
-        578,
-        585,
-        598,
-        601,
+        576,
+        582,
+        589,
+        602,
         605,
-        614,
-        621,
+        609,
+        618,
         625,
-        633,
-        638,
-        644,
-        649,
-        656,
-        666,
+        629,
+        637,
+        642,
+        648,
+        653,
+        660,
         670,
-        678,
-        681,
-        684,
-        691,
+        674,
+        682,
+        685,
+        688,
         695,
         699,
-        706,
+        703,
         710,
-        718,
-        721,
-        736,
-        737,
-        742,
-        743,
-        750,
-        751,
-        758,
-        759,
+        714,
+        722,
+        725,
+        740,
+        741,
+        746,
+        747,
+        754,
+        755,
         762,
-        769,
-        770,
+        763,
+        766,
         773,
-        776,
-        779,
-        786,
-        787,
+        774,
+        777,
+        780,
+        783,
         790,
-        797,
-        798,
+        791,
+        794,
         801,
-        804,
-        811,
-        812,
-        819,
-        820,
-        821,
-        822,
-        827,
-        842,
-        854,
-        861,
+        802,
+        805,
+        808,
+        815,
+        816,
+        823,
+        824,
+        825,
+        826,
+        831,
+        846,
+        858,
         865,
-        873,
-        876,
-        879,
-        886,
-        887,
-        888,
-        893,
-        894,
-        899,
-        900,
-        901};
+        869,
+        877,
+        880,
+        883,
+        890,
+        891,
+        892,
+        897,
+        898,
+        903,
+        904,
+        905};
 
     void YaccParser ::yy_stack_print_() const
     {
@@ -5279,7 +5285,7 @@ namespace FE
 }  // namespace FE
 #line 2894 "frontend/parser/yacc.cpp"
 
-#line 904 "frontend/parser/yacc.y"
+#line 908 "frontend/parser/yacc.y"
 
 void FE::YaccParser::error(const FE::location& location, const std::string& message)
 {
