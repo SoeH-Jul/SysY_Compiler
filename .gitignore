@@ -5,3 +5,5 @@ test.ll
 test.s
 test.bin
 test_output
+dynamic_bitset.cpp
+Makefile
