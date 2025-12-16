@@ -7,4 +7,4 @@ test.bin
 test_output
 dynamic_bitset.cpp
 Makefile
-degug.h
+debug.h
