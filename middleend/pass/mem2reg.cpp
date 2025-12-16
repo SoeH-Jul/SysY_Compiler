@@ -25,10 +25,96 @@ namespace ME
             size_t        parentId   = 0;
             bool          promotable = true;
             bool          hasStore   = false;
+            bool          hasLoad    = false;
             std::set<int> defBlocks;
         };
 
         using ReplacementMap = std::unordered_map<size_t, Operand*>;
+
+        Operand* getDefaultValue(DataType type)
+        {
+            switch (type)
+            {
+                case DataType::F32:
+                case DataType::DOUBLE:
+                    return getImmeF32Operand(0.0f);
+                case DataType::I32:
+                case DataType::I1:
+                case DataType::I8:
+                case DataType::I64:
+                case DataType::PTR:
+                default:
+                    return getImmeI32Operand(0);
+            }
+        }
+
+        std::unordered_map<int, std::vector<size_t>> buildPredMap(Function& function)
+        {
+            std::unordered_map<int, std::vector<size_t>> preds;
+
+            for (auto& [blockId, block] : function.blocks)
+            {
+                if (!block || block->insts.empty()) continue;
+
+                Instruction* terminator = block->insts.back();
+                switch (terminator->opcode)
+                {
+                    case Operator::BR_COND:
+                    {
+                        auto* br = static_cast<BrCondInst*>(terminator);
+                        if (br->trueTar && br->trueTar->getType() == OperandType::LABEL)
+                        {
+                            auto* label = static_cast<LabelOperand*>(br->trueTar);
+                            preds[static_cast<int>(label->lnum)].push_back(blockId);
+                        }
+                        if (br->falseTar && br->falseTar->getType() == OperandType::LABEL)
+                        {
+                            auto* label = static_cast<LabelOperand*>(br->falseTar);
+                            preds[static_cast<int>(label->lnum)].push_back(blockId);
+                        }
+                        break;
+                    }
+                    case Operator::BR_UNCOND:
+                    {
+                        auto* br = static_cast<BrUncondInst*>(terminator);
+                        if (br->target && br->target->getType() == OperandType::LABEL)
+                        {
+                            auto* label = static_cast<LabelOperand*>(br->target);
+                            preds[static_cast<int>(label->lnum)].push_back(blockId);
+                        }
+                        break;
+                    }
+                    default:
+                        break;
+                }
+            }
+
+            return preds;
+        }
+
+        void ensurePhiIncoming(Function& function, std::vector<VarInfo>& vars,
+            std::unordered_map<int, std::unordered_map<size_t, PhiInst*>>& blockPhi)
+        {
+            auto predsMap = buildPredMap(function);
+
+            for (auto& [blockId, phiMap] : blockPhi)
+            {
+                auto predIt = predsMap.find(blockId);
+                if (predIt == predsMap.end()) continue;
+                auto& preds = predIt->second;
+
+                for (auto& [varIdx, phi] : phiMap)
+                {
+                    if (!vars[varIdx].promotable) continue;
+                    for (size_t predId : preds)
+                    {
+                        Operand* label = getLabelOperand(predId);
+                        if (phi->incomingVals.count(label)) continue;
+                        phi->addIncoming(getDefaultValue(vars[varIdx].type), label);
+                    }
+                }
+            }
+        }
 
         void insertPhiAtBlockBegin(Block& block, PhiInst* phi)
         {
@@ -197,7 +283,7 @@ namespace ME
             for (size_t idx = 0; idx < vars.size(); ++idx)
             {
                 auto& var = vars[idx];
-                if (!var.promotable) continue;
+                if (!var.promotable || !var.hasLoad) continue;
                 if (var.defBlocks.empty()) continue;
 
                 std::queue<int> worklist;
@@ -327,8 +413,12 @@ namespace ME
                         for (auto& [varIdx, phi] : succIt->second)
                         {
                             if (!vars[varIdx].promotable) continue;
-                            if (valueStack[varIdx].empty()) continue;
-                            phi->addIncoming(valueStack[varIdx].back(), label);
+                            Operand* incoming = nullptr;
+                            if (valueStack[varIdx].empty())
+                                incoming = getDefaultValue(vars[varIdx].type);
+                            else
+                                incoming = valueStack[varIdx].back();
+                            phi->addIncoming(incoming, label);
                         }
                     }
                 }
@@ -416,7 +506,7 @@ namespace ME
                     if (!load->ptr || load->ptr->getType() != OperandType::REG) continue;
                     auto it = ptr2var.find(load->ptr->getRegNum());
                     if (it == ptr2var.end()) continue;
-                    (void)load;
+                    vars[it->second].hasLoad = true;
                 }
 
                 forEachOperandUse(inst, [&](Operand*& operand) {
@@ -443,6 +533,7 @@ namespace ME
 
         ReplacementMap replacements;
         renameVariables(function, cfg, domInfo, vars, ptr2var, blockPhi, replacements);
+        ensurePhiIncoming(function, vars, blockPhi);
 
         applyReplacements(function, replacements);
         removeAllocas(function, vars);
