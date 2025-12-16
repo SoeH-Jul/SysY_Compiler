@@ -8,3 +8,5 @@ test_output
 dynamic_bitset.cpp
 Makefile
 debug.h
+test.py
+optimize_test.py
