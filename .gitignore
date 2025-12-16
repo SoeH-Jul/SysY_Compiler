@@ -10,3 +10,4 @@ Makefile
 debug.h
 test.py
 optimize_test.py
+__pycache__/
