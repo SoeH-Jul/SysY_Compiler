@@ -233,11 +233,25 @@ namespace ME
         {
             if (replacements.empty()) return;
 
+            auto resolveOperand = [&](Operand* operand) -> Operand* {
+                if (!operand) return operand;
+                Operand* current = operand;
+                std::unordered_set<size_t> visited;
+                while (current && current->getType() == OperandType::REG)
+                {
+                    size_t reg = current->getRegNum();
+                    auto   it  = replacements.find(reg);
+                    if (it == replacements.end()) break;
+                    if (!visited.insert(reg).second) break;
+                    current = it->second;
+                }
+                return current;
+            };
+
             auto replaceOperand = [&](Operand*& operand) {
                 if (!operand || operand->getType() != OperandType::REG) return;
-                size_t reg = operand->getRegNum();
-                auto   it  = replacements.find(reg);
-                if (it != replacements.end()) operand = it->second;
+                Operand* resolved = resolveOperand(operand);
+                if (resolved) operand = resolved;
             };
 
             for (auto& [blockId, block] : function.blocks)

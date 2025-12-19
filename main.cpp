@@ -9,6 +9,11 @@
 #include <middleend/module/ir_module.h>
 #include <middleend/pass/unify_return.h>
 #include <middleend/pass/mem2reg.h>
+#include <middleend/pass/dead_code_elim.h>
+#include <middleend/pass/scalar_cse.h>
+#include <middleend/pass/scalar_licm.h>
+#include <middleend/pass/aggressive_dce.h>
+#include <middleend/pass/tail_call_opt.h>
 
 #include <backend/mir/m_module.h>
 #include <backend/target/registry.h>
@@ -314,21 +319,44 @@ int main(int argc, char** argv)
             /*
              * Lab 4: 中间代码优化
              *
-             * 选做此部分的同学需至少完成完整形式的 mem2reg 以及可消除不可达块/无用语句的死代码消除
-             * 完成必要优化后，可继续实现下面的优化：
-             * - 稀疏条件常量传播（需实现跨访存的传播）
-             * - 标量运算的循环不变量外提
-             * - 标量运算的公共子表达式消除
-             * - 函数内联
-             * - 激进死代码消除（基于控制依赖图，需删除死循环）
-             * - 难度不低于上述 pass 的其它优化
+             * 4.1 完整的 SSA 形式转换：
+             * 1. CFG 构建 + 删除不可达指令和基本块 (0.5分) - 已在 CFG::build 中实现
+             * 2. 删除没有 use 的 def 变量及相关指令 (0.5分) - DeadCodeElimPass
+             * 3. 同一基本块内的简单 mem2reg (0.5分) - Mem2RegPass 已支持
+             * 4. 完整 mem2reg：支配树 + phi 插入 + 变量重命名 (1分) - Mem2RegPass 已实现
+             *
+             * 优化流程：
+             * - CFG 会在第一次调用 AM.get<CFG> 时自动构建并删除不可达块
+             * - Mem2Reg 完成 alloca 提升到寄存器（包含 phi 插入）
+             * - DCE 清理未使用的定义
+             * - UnifyReturn 统一返回点（示例pass）
              */
+            
+            // 尾递归优化：将尾递归转化为循环
+            ME::TailCallOptPass tcoPass;
+            tcoPass.runOnModule(m);
+
+            // Mem2reg: 提升 alloca 到寄存器，插入 phi 节点
             ME::Mem2RegPass mem2regPass;
             mem2regPass.runOnModule(m);
 
-            // 下面这个 pass 可以作为参考，主要是示范如何通过cache获取分析pass的结果
+            ME::ScalarCSEPass  csePass;
+            csePass.runOnModule(m);
+
+            ME::ScalarLICMPass licmPass;
+            licmPass.runOnModule(m);
+
+            // DCE: 删除无用的指令定义
+            ME::DeadCodeElimPass dcePass;
+            dcePass.runOnModule(m);
+
+            // UnifyReturn: 统一返回点（示例）
             ME::UnifyReturnPass unifyReturnPass;
             unifyReturnPass.runOnModule(m);
+
+            // ADCE: 积极清理不可达/无用的指令
+            ME::AggressiveDCEPass adcePass;
+            adcePass.runOnModule(m);
         }
 
         if (step == "-llvm")
