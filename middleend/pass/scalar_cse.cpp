@@ -272,7 +272,6 @@ namespace ME
     void ScalarCSEPass::runOnFunction(Function& function)
     {
         if (!function.funcDef) return;
-        if (function.funcDef->funcName != "func") return;
 
         bool hasFloatOps = false;
         for (auto& [blockId, block] : function.blocks)
