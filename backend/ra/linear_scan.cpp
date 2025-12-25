@@ -15,6 +15,8 @@
 #include <unordered_map>
 #include <deque>
 #include <algorithm>
+#include <limits>
+#include <optional>
 
 namespace BE::RA
 {
@@ -40,39 +42,45 @@ namespace BE::RA
      */
     namespace
     {
-        struct Segment
-        {
-            int start;
-            int end;
-            Segment(int s = 0, int e = 0) : start(s), end(e) {}
-        };
         struct Interval
         {
             BE::Register         vreg;
-            std::vector<Segment> segs;
+            int                  start       = std::numeric_limits<int>::max();
+            int                  end         = -1;
             bool                 crossesCall = false;
 
-            void addSegment(int s, int e)
+            void include(int pos)
             {
-                if (s >= e) return;
-                segs.emplace_back(s, e);
+                if (pos < start) start = pos;
+                if (pos + 1 > end) end = pos + 1;
             }
-            void merge() { TODO("考虑如何合并区间"); }
         };
 
         struct IntervalOrder
         {
-            bool operator()(const Interval* a, const Interval* b) const { TODO("实现 IntervalOrder 的比较"); }
+            bool operator()(const Interval* a, const Interval* b) const
+            {
+                if (a->start != b->start) return a->start < b->start;
+                return a->end < b->end;
+            }
         };
     }  // namespace
 
     static std::vector<int> buildAllocatableInt(const BE::Targeting::TargetRegInfo& ri)
     {
-        TODO("收集可分配的 GPR 集合");
+        std::set<int> reserved(ri.reservedRegs().begin(), ri.reservedRegs().end());
+        std::vector<int> regs;
+        for (int r : ri.intRegs())
+            if (!reserved.count(r)) regs.push_back(r);
+        return regs;
     }
     static std::vector<int> buildAllocatableFloat(const BE::Targeting::TargetRegInfo& ri)
     {
-        TODO("收集可分配的 FPR 集合");
+        std::set<int> reserved(ri.reservedRegs().begin(), ri.reservedRegs().end());
+        std::vector<int> regs;
+        for (int r : ri.floatRegs())
+            if (!reserved.count(r)) regs.push_back(r);
+        return regs;
     }
 
     void LinearScanRA::allocateFunction(BE::Function& func, const BE::Targeting::TargetRegInfo& regInfo)
@@ -112,14 +120,28 @@ namespace BE::RA
             DEF[block] = std::move(def);
         }
 
-        // ============================================================================
-        // 构建 CFG 后继关系
-        // ============================================================================
-        // 作用：搭建活跃性数据流的图结构。
-        // 如何做：可直接用 MIR::CFGBuilder 生成 CFG，再转换为 succs 映射。
         BE::MIR::CFG*                                 cfg = nullptr;
         std::map<BE::Block*, std::vector<BE::Block*>> succs;
-        TODO("RA: 构建 CFG 并获取后继关系");
+        {
+            BE::MIR::CFGBuilder builder(BE::Targeting::g_adapter);
+            cfg = builder.buildCFGForFunction(&func);
+            if (cfg)
+            {
+                for (auto& [bid, block] : func.blocks)
+                {
+                    if (!block) continue;
+                    std::vector<BE::Block*> succ;
+                    if (bid < cfg->graph_id.size())
+                    {
+                        for (uint32_t to : cfg->graph_id[bid])
+                        {
+                            if (cfg->blocks.count(to)) succ.push_back(cfg->blocks[to]);
+                        }
+                    }
+                    succs[block] = std::move(succ);
+                }
+            }
+        }
 
         // ============================================================================
         // 活跃性分析（IN/OUT）
@@ -154,12 +176,60 @@ namespace BE::RA
 
         delete cfg;
 
-        // ============================================================================
-        // 构建活跃区间（Intervals）
-        // ============================================================================
-        // 作用：得到每个 vreg 的若干 [start,end) 段并合并（interval.merge()）。
-        // 如何做：对每个基本块，反向遍历其指令序列，根据 IN/OUT/uses/defs 更新段的开始/结束。
-        TODO("RA: 构建活跃区间");
+        auto isFloatReg = [](const BE::Register& r) -> bool {
+            if (!r.dt) return false;
+            return r.dt->dt == BE::DataType::Type::FLOAT;
+        };
+
+        std::map<BE::Register, Interval> intIntervals;
+        std::map<BE::Register, Interval> floatIntervals;
+
+        for (int idx = 0; idx < static_cast<int>(id2iter.size()); ++idx)
+        {
+            auto [block, it] = id2iter[idx];
+            std::vector<BE::Register> uses, defs;
+            BE::Targeting::g_adapter->enumUses(*it, uses);
+            BE::Targeting::g_adapter->enumDefs(*it, defs);
+
+            for (auto& u : uses)
+            {
+                if (!u.isVreg) continue;
+                auto& interval = isFloatReg(u) ? floatIntervals[u] : intIntervals[u];
+                interval.vreg  = u;
+                interval.include(idx);
+            }
+
+            for (auto& d : defs)
+            {
+                if (!d.isVreg) continue;
+                auto& interval = isFloatReg(d) ? floatIntervals[d] : intIntervals[d];
+                interval.vreg  = d;
+                interval.include(idx);
+            }
+        }
+
+        auto finalizeIntervals = [&](std::map<BE::Register, Interval>& table) {
+            std::vector<Interval*> list;
+            for (auto& [reg, interval] : table)
+            {
+                if (interval.start == std::numeric_limits<int>::max()) interval.start = 0;
+                if (interval.end < interval.start) interval.end = interval.start + 1;
+                for (int cp : callPoints)
+                {
+                    if (cp >= interval.start && cp < interval.end)
+                    {
+                        interval.crossesCall = true;
+                        break;
+                    }
+                }
+                list.push_back(&interval);
+            }
+            std::sort(list.begin(), list.end(), IntervalOrder());
+            return list;
+        };
+
+        auto intList   = finalizeIntervals(intIntervals);
+        auto floatList = finalizeIntervals(floatIntervals);
 
         // ============================================================================
         // 线性扫描主循环
@@ -168,17 +238,172 @@ namespace BE::RA
         // 然后尝试分配空闲物理寄存器；若无可用，执行溢出策略（如“溢出结束点更远”的区间）。
         auto allIntRegs   = buildAllocatableInt(regInfo);
         auto allFloatRegs = buildAllocatableFloat(regInfo);
-        TODO("RA: 实现 active 维护、空闲物理寄存器选择/冲突检测、溢出策略与记录（assignedPhys / spillFrameIndex）");
+
+        int spillTmpInt   = -1;
+        int spillTmpFloat = -1;
+        if (!allIntRegs.empty())
+        {
+            spillTmpInt = allIntRegs.back();
+            allIntRegs.pop_back();
+        }
+        if (!allFloatRegs.empty())
+        {
+            spillTmpFloat = allFloatRegs.back();
+            allFloatRegs.pop_back();
+        }
+
+        std::set<int> calleeInt(regInfo.calleeSavedIntRegs().begin(), regInfo.calleeSavedIntRegs().end());
+        std::set<int> calleeFloat(regInfo.calleeSavedFloatRegs().begin(), regInfo.calleeSavedFloatRegs().end());
+
+        std::map<BE::Register, int> vregPhys;
+        std::map<BE::Register, int> vregSpill;
+
+        auto linearScan = [&](const std::vector<Interval*>& intervals, std::vector<int>& regPool,
+                                 const std::set<int>& calleeSet, bool isFloat) {
+            std::vector<std::pair<Interval*, int>> active;
+            std::set<int>                          used;
+
+            auto expireOld = [&](int position) {
+                active.erase(std::remove_if(active.begin(), active.end(),
+                                   [&](const auto& entry) {
+                                       if (entry.first->end <= position)
+                                       {
+                                           used.erase(entry.second);
+                                           return true;
+                                       }
+                                       return false;
+                                   }),
+                    active.end());
+            };
+
+            auto choosePhys = [&](Interval* interval) -> int {
+                std::vector<int> ordered;
+                if (interval->crossesCall)
+                {
+                    for (int r : regPool)
+                        if (calleeSet.count(r)) ordered.push_back(r);
+                    for (int r : regPool)
+                        if (!calleeSet.count(r)) ordered.push_back(r);
+                }
+                else
+                {
+                    for (int r : regPool)
+                        if (!calleeSet.count(r)) ordered.push_back(r);
+                    for (int r : regPool)
+                        if (calleeSet.count(r)) ordered.push_back(r);
+                }
+                for (int r : ordered)
+                    if (!used.count(r)) return r;
+                return -1;
+            };
+
+            for (auto* interval : intervals)
+            {
+                expireOld(interval->start);
+                int phys = choosePhys(interval);
+                if (phys == -1)
+                {
+                    if (active.empty())
+                    {
+                        int slot = func.frameInfo.createSpillSlot(8);
+                        vregSpill[interval->vreg] = slot;
+                        continue;
+                    }
+                    auto spill = active.back();
+                    if (spill.first->end > interval->end)
+                    {
+                        vregSpill[spill.first->vreg] = func.frameInfo.createSpillSlot(8);
+                        vregPhys[interval->vreg]     = spill.second;
+                        used.insert(spill.second);
+                        active.back()       = {interval, spill.second};
+                        std::sort(active.begin(), active.end(), [](auto& a, auto& b) { return a.first->end < b.first->end; });
+                        vregPhys.erase(spill.first->vreg);
+                    }
+                    else
+                    {
+                        vregSpill[interval->vreg] = func.frameInfo.createSpillSlot(8);
+                    }
+                }
+                else
+                {
+                    vregPhys[interval->vreg] = phys;
+                    used.insert(phys);
+                    active.emplace_back(interval, phys);
+                    std::sort(active.begin(), active.end(), [](auto& a, auto& b) { return a.first->end < b.first->end; });
+                }
+            }
+        };
+
+        linearScan(intList, allIntRegs, calleeInt, false);
+        linearScan(floatList, allFloatRegs, calleeFloat, true);
 
         // ============================================================================
         // 重写 MIR（插入 reload/spill，替换 use/def）
         // ============================================================================
-        // 作用：将未分配物理寄存器的 use/def 改写为使用 scratch + FILoad/FIStore（由 Adapter 注入）。
-        // 如何做：
-        // - 对每条指令枚举 uses：若该 vreg 分配了物理寄存器，则直接替换；
-        //   否则在指令前插入 reload 到一个 scratch，然后用 scratch 替换 use。
-        // - 对每条指令枚举 defs：若分配了物理寄存器则直接替换；
-        //   否则先将 def 写到一个 scratch，再在指令后插入 spill 到对应 FI。
-        TODO("RA: 调用 Adapter 的接口改写指令");
+        auto getPhysReg = [&](const BE::Register& vr) -> std::optional<BE::Register> {
+            auto it = vregPhys.find(vr);
+            if (it == vregPhys.end()) return std::nullopt;
+            if (it->second < 0) return std::nullopt;
+            return BE::Register(it->second, vr.dt, false);
+        };
+
+        auto getSpillSlot = [&](const BE::Register& vr) -> int {
+            auto it = vregSpill.find(vr);
+            if (it == vregSpill.end()) return -1;
+            return it->second;
+        };
+
+        auto getScratch = [&](const BE::Register& vr) -> BE::Register {
+            if (isFloatReg(vr) && spillTmpFloat >= 0) return BE::Register(spillTmpFloat, vr.dt, false);
+            if (!isFloatReg(vr) && spillTmpInt >= 0) return BE::Register(spillTmpInt, vr.dt, false);
+            return BE::Register(regInfo.zeroRegId(), vr.dt, false);
+        };
+
+        for (auto& [bid, block] : func.blocks)
+        {
+            if (!block) continue;
+            for (auto it = block->insts.begin(); it != block->insts.end(); ++it)
+            {
+                std::vector<BE::Register> uses, defs;
+                BE::Targeting::g_adapter->enumUses(*it, uses);
+                BE::Targeting::g_adapter->enumDefs(*it, defs);
+
+                for (auto& u : uses)
+                {
+                    if (!u.isVreg) continue;
+                    if (auto phys = getPhysReg(u))
+                        BE::Targeting::g_adapter->replaceUse(*it, u, *phys);
+                    else
+                    {
+                        int   fi     = getSpillSlot(u);
+                        auto  scratch = getScratch(u);
+                        if (fi >= 0 && scratch.rId != regInfo.zeroRegId())
+                        {
+                            BE::Targeting::g_adapter->insertReloadBefore(block, it, scratch, fi);
+                            BE::Targeting::g_adapter->replaceUse(*it, u, scratch);
+                        }
+                    }
+                }
+
+                for (auto& d : defs)
+                {
+                    if (!d.isVreg) continue;
+                    if (auto phys = getPhysReg(d))
+                    {
+                        BE::Targeting::g_adapter->replaceDef(*it, d, *phys);
+                    }
+                    else
+                    {
+                        int   fi      = getSpillSlot(d);
+                        auto  scratch = getScratch(d);
+                        if (fi >= 0 && scratch.rId != regInfo.zeroRegId())
+                        {
+                            BE::Targeting::g_adapter->replaceDef(*it, d, scratch);
+                            BE::Targeting::g_adapter->insertSpillAfter(block, it, scratch, fi);
+                        }
+                    }
+                }
+            }
+        }
     }
 }  // namespace BE::RA

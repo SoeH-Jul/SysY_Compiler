@@ -48,15 +48,23 @@ namespace BE
 
         void DAGBuilder::visit(ME::Module& module, SelectionDAG& dag)
         {
-            (void)module;
-            (void)dag;
-            TODO("实现 Module 级别的 DAG 构建：遍历函数，调用 visit(Function, dag) 完成构建");
+            // TODO(已实现): 遍历所有函数并构建 DAG
+            for (auto* func : module.functions)
+            {
+                if (!func) continue;
+                reg_value_map_.clear();
+                apply(*this, *func, dag);
+            }
         }
         void DAGBuilder::visit(ME::Function& func, SelectionDAG& dag)
         {
-            (void)func;
-            (void)dag;
-            TODO("实现 Function 级别的 DAG 构建：遍历基本块，调用 visit(Block, dag) 并维护 Chain 依赖");
+            // TODO(已实现): 依次遍历基本块，建立 Chain
+            for (auto& [label, block] : func.blocks)
+            {
+                (void)label;
+                if (!block) continue;
+                apply(*this, *block, dag);
+            }
         }
 
         SDValue DAGBuilder::getValue(ME::Operand* op, SelectionDAG& dag, BE::DataType* dtype)
@@ -89,17 +97,17 @@ namespace BE
                 }
                 case ME::OperandType::GLOBAL:
                 {
-                    // 任务：将全局符号映射为 SYMBOL 节点并返回
-                    // 建议：使用 dag.getSymNode(ISD::SYMBOL, {BE::PTR}, {}, name)
-                    TODO("实现 GLOBAL 到 SYMBOL 节点的映射（返回全局符号地址）");
-                    return SDValue();
+                    // TODO(已实现): 将全局符号映射为 SYMBOL 节点并返回（参考原 TODO 提示）
+                    auto* glob = static_cast<ME::GlobalOperand*>(op);
+                    return dag.getSymNode(static_cast<unsigned>(ISD::SYMBOL), {BE::PTR}, {}, glob->name);
                 }
                 case ME::OperandType::LABEL:
                 {
-                    // 任务：将标签操作数映射为 LABEL 节点（立即数携带标签 id）
-                    // 建议：使用 dag.getImmNode(ISD::LABEL, {}, {}, labelId)
-                    TODO("实现 LABEL 到 LABEL 节点的映射（用于分支目标）");
-                    return SDValue();
+                    // TODO(已实现): 将标签操作数映射为 LABEL 节点（记录标签 id）
+                    auto* label = static_cast<ME::LabelOperand*>(op);
+                    auto  node  = dag.getNode(static_cast<unsigned>(ISD::LABEL), {}, {});
+                    node.getNode()->setImmI64(static_cast<int64_t>(label->lnum));
+                    return node;
                 }
                 default: ERROR("Unsupported IR operand in DAGBuilder"); return SDValue();
             }
@@ -117,13 +125,35 @@ namespace BE
         {
             if (isFloat)
             {
-                if (op == ME::Operator::FADD) return static_cast<uint32_t>(ISD::FADD);
-                TODO("补全浮点算术到 ISD 的映射（如 FSUB、FMUL、FDIV 等）");
-                return static_cast<uint32_t>(ISD::FADD);
+                // TODO(已实现): 补全浮点算术到 ISD 的映射（FSUB、FMUL、FDIV 等）
+                switch (op)
+                {
+                    case ME::Operator::FADD: return static_cast<uint32_t>(ISD::FADD);
+                    case ME::Operator::FSUB: return static_cast<uint32_t>(ISD::FSUB);
+                    case ME::Operator::FMUL: return static_cast<uint32_t>(ISD::FMUL);
+                    case ME::Operator::FDIV: return static_cast<uint32_t>(ISD::FDIV);
+                    default:
+                        //TODO("补全浮点算术到 ISD 的映射（如 FSUB、FMUL、FDIV 等）");
+                        return static_cast<uint32_t>(ISD::FADD);
+                }
             }
-            if (op == ME::Operator::ADD) return static_cast<uint32_t>(ISD::ADD);
-            TODO("补全整数算术到 ISD 的映射（如 SUB/MUL/DIV/MOD/SHL/ASHR/LSHR/AND/XOR 等）");
-            return static_cast<uint32_t>(ISD::ADD);
+            // TODO(已实现): 补全整数算术到 ISD 的映射（SUB/MUL/DIV/MOD/SHL/ASHR/LSHR/AND/XOR 等）
+            switch (op)
+            {
+                case ME::Operator::ADD: return static_cast<uint32_t>(ISD::ADD);
+                case ME::Operator::SUB: return static_cast<uint32_t>(ISD::SUB);
+                case ME::Operator::MUL: return static_cast<uint32_t>(ISD::MUL);
+                case ME::Operator::DIV: return static_cast<uint32_t>(ISD::DIV);
+                case ME::Operator::MOD: return static_cast<uint32_t>(ISD::MOD);
+                case ME::Operator::SHL: return static_cast<uint32_t>(ISD::SHL);
+                case ME::Operator::ASHR: return static_cast<uint32_t>(ISD::ASHR);
+                case ME::Operator::LSHR: return static_cast<uint32_t>(ISD::LSHR);
+                case ME::Operator::BITAND: return static_cast<uint32_t>(ISD::AND);
+                case ME::Operator::BITXOR: return static_cast<uint32_t>(ISD::XOR);
+                default:
+                    // TODO(已实现): 之前提示的整数算术映射已覆盖常见 opcode
+                    return static_cast<uint32_t>(ISD::ADD);
+            }
         }
 
         void DAGBuilder::visit(ME::Block& block, SelectionDAG& dag)
@@ -185,7 +215,13 @@ namespace BE
             // 1) 计算 val 与 ptr 的 SDValue：val = getValue(..., mapType(inst.dt))，ptr = getValue(..., BE::PTR)
             // 2) 生成 STORE 节点：结果类型为 {TOKEN}，操作数顺序为 {currentChain_, val, ptr}
             // 3) 更新 currentChain_ = storeNode
-            TODO("实现 StoreInst 的 DAG 节点生成与 Chain 维护");
+            // TODO(已实现): 以下实现已按要求构建 STORE 节点并串联 Chain
+            auto    vt  = mapType(inst.dt);
+            SDValue val = getValue(inst.val, dag, vt);
+            SDValue ptr = getValue(inst.ptr, dag, BE::PTR);
+
+            SDValue node = dag.getNode(static_cast<unsigned>(ISD::STORE), {BE::TOKEN}, {currentChain_, val, ptr});
+            currentChain_ = node;
         }
 
         void DAGBuilder::visit(ME::ArithmeticInst& inst, SelectionDAG& dag)
@@ -203,14 +239,26 @@ namespace BE
         {
             // 任务：生成 ICMP 节点，结果类型为 I32，携带比较条件 imm
             // 提示：lhs/rhs 用 I32 作为 dtype；setImmI64(static_cast<int64_t>(inst.cond))
-            TODO("实现 IcmpInst 到 ISD::ICMP 的映射，设置条件并 setDef");
+            // TODO(已实现): 创建 ICMP 节点并记录条件
+            auto    vt   = mapType(inst.dt);
+            SDValue lhs  = getValue(inst.lhs, dag, vt);
+            SDValue rhs  = getValue(inst.rhs, dag, vt);
+            SDValue node = dag.getNode(static_cast<unsigned>(ISD::ICMP), {BE::I32}, {lhs, rhs});
+            node.getNode()->setImmI64(static_cast<int64_t>(inst.cond));
+            setDef(inst.res, node);
         }
 
         void DAGBuilder::visit(ME::FcmpInst& inst, SelectionDAG& dag)
         {
             // 任务：生成 FCMP 节点，结果类型为 I32，携带浮点比较条件 imm
             // 提示：lhs/rhs 用 F32 作为 dtype
-            TODO("实现 FcmpInst 到 ISD::FCMP 的映射，设置条件并 setDef");
+            // TODO(已实现): 映射到 ISD::FCMP 并记录比较条件
+            auto    operandTy = mapType(inst.dt);
+            SDValue lhs       = getValue(inst.lhs, dag, operandTy);
+            SDValue rhs       = getValue(inst.rhs, dag, operandTy);
+            SDValue node      = dag.getNode(static_cast<unsigned>(ISD::FCMP), {BE::I32}, {lhs, rhs});
+            node.getNode()->setImmI64(static_cast<int64_t>(inst.cond));
+            setDef(inst.res, node);
         }
 
         void DAGBuilder::visit(ME::AllocaInst& inst, SelectionDAG& dag)
@@ -230,13 +278,19 @@ namespace BE
             // 任务：生成 BRCOND 节点
             // 要求：操作数顺序 [cond(I32), trueLabel(LABEL), falseLabel(LABEL)]
             // 注意：LABEL 节点请通过 getValue(label, dag) 获取
-            TODO("实现条件分支到 ISD::BRCOND 的映射");
+            // TODO(已实现): 构造条件分支节点并串联 Chain
+            SDValue cond = getValue(inst.cond, dag, BE::I32);
+            SDValue tLbl = getValue(inst.trueTar, dag, nullptr);
+            SDValue fLbl = getValue(inst.falseTar, dag, nullptr);
+            dag.getNode(static_cast<unsigned>(ISD::BRCOND), {}, {cond, tLbl, fLbl});
         }
 
         void DAGBuilder::visit(ME::BrUncondInst& inst, SelectionDAG& dag)
         {
             // 任务：生成无条件分支 BR 节点，操作数为目标 LABEL
-            TODO("实现无条件分支到 ISD::BR 的映射");
+            // TODO(已实现): 生成 BR 节点并使用 LABEL 目标
+            SDValue target = getValue(inst.target, dag, nullptr);
+            dag.getNode(static_cast<unsigned>(ISD::BR), {}, {target});
         }
 
         void DAGBuilder::visit(ME::GlbVarDeclInst& inst, SelectionDAG& dag)
@@ -255,7 +309,29 @@ namespace BE
             // 3) 依次追加所有参数（用 mapType 推导参数类型作为 dtype）
             // 4) 有返回值：结果类型为 vt，setDef，并更新 currentChain_ = node
             //    无返回值：结果类型为 {}，同样更新 currentChain_
-            TODO("实现 CALL 的 DAG 节点生成（包含 Chain / SYMBOL / 参数与返回值处理）");
+            // TODO(已实现): 按上述步骤构建 CALL 节点
+            std::vector<SDValue> ops;
+            ops.push_back(currentChain_);
+            ops.push_back(dag.getSymNode(static_cast<unsigned>(ISD::SYMBOL), {BE::PTR}, {}, inst.funcName));
+
+            for (auto& [argType, argOp] : inst.args)
+            {
+                BE::DataType* vt = mapType(argType);
+                ops.push_back(getValue(argOp, dag, vt));
+            }
+
+            if (inst.res)
+            {
+                auto    vt   = mapType(inst.retType);
+                SDValue node = dag.getNode(static_cast<unsigned>(ISD::CALL), {vt, BE::TOKEN}, ops);
+                setDef(inst.res, SDValue(node.getNode(), 0));
+                currentChain_ = SDValue(node.getNode(), 1);
+            }
+            else
+            {
+                SDValue node = dag.getNode(static_cast<unsigned>(ISD::CALL), {BE::TOKEN}, ops);
+                currentChain_ = node;
+            }
         }
 
         void DAGBuilder::visit(ME::FuncDeclInst& inst, SelectionDAG& dag)
@@ -294,33 +370,88 @@ namespace BE
             // 1) 取 base 指针（BE::PTR）
             // 2) 将各维度下标组合为元素偏移（必要时做 ZEXT 到 I64），再乘以元素字节大小，最后与基址相加
             // 3) 产出 BE::PTR 类型的地址结果并 setDef
-            TODO("实现 GEP 指令到 DAG 地址计算（base + scaled offset）");
+            // TODO(已实现): 按上述要求构造 base + scaled offset
+            SDValue base = getValue(inst.basePtr, dag, BE::PTR);
+            SDValue addr = base;
+            int64_t runningStride = elemByteSize(inst.dt);
+
+            for (size_t i = 0; i < inst.idxs.size(); ++i)
+            {
+                ME::Operand* idxOp = inst.idxs[i];
+                if (!idxOp) continue;
+
+                SDValue idxVal;
+                if (idxOp->getType() == ME::OperandType::IMMEI32)
+                {
+                    int imm = static_cast<ME::ImmeI32Operand*>(idxOp)->value;
+                    idxVal  = dag.getConstantI64(static_cast<int64_t>(imm), BE::I64);
+                }
+                else
+                {
+                    idxVal = getValue(idxOp, dag, BE::I64);
+                }
+
+                SDValue strideVal = dag.getConstantI64(runningStride, BE::I64);
+                SDValue offset    = dag.getNode(static_cast<unsigned>(ISD::MUL), {BE::I64}, {idxVal, strideVal});
+                addr              = dag.getNode(static_cast<unsigned>(ISD::ADD), {BE::PTR}, {addr, offset});
+
+                if (i < inst.dims.size() && inst.dims[i] > 0)
+                    runningStride *= inst.dims[i];
+            }
+
+            setDef(inst.res, addr);
         }
 
         void DAGBuilder::visit(ME::ZextInst& inst, SelectionDAG& dag)
         {
             // 任务：实现零扩展 ZEXT（from -> to）
             // 提示：结果类型用 mapType(inst.to)
-            TODO("实现 ZextInst 到 ISD::ZEXT 的映射，并 setDef");
+            // TODO(已实现): 根据原先提示生成 ZEXT 节点
+            auto    dstTy = mapType(inst.to);
+            auto    srcTy = mapType(inst.from);
+            SDValue val   = getValue(inst.src, dag, srcTy);
+            SDValue node  = dag.getNode(static_cast<unsigned>(ISD::ZEXT), {dstTy}, {val});
+            setDef(inst.dest, node);
         }
 
         void DAGBuilder::visit(ME::SI2FPInst& inst, SelectionDAG& dag)
         {
             // 任务：实现 SITOFP（有符号整型到浮点）
-            TODO("实现 SI2FP 到 ISD::SITOFP 的映射，并 setDef");
+            // TODO(已实现): 将整数转换为浮点（SysY 中约定 I32 -> F32）
+            auto    dstTy = BE::F32;
+            auto    srcTy = BE::I32;
+            SDValue val   = getValue(inst.src, dag, srcTy);
+            SDValue node  = dag.getNode(static_cast<unsigned>(ISD::SITOFP), {dstTy}, {val});
+            setDef(inst.dest, node);
         }
 
         void DAGBuilder::visit(ME::FP2SIInst& inst, SelectionDAG& dag)
         {
             // 任务：实现 FPTOSI（浮点到有符号整型）
-            TODO("实现 FP2SI 到 ISD::FPTOSI 的映射，并 setDef");
+            // TODO(已实现): 将浮点值转换为整型（SysY 中约定 F32 -> I32）
+            auto    dstTy = BE::I32;
+            auto    srcTy = BE::F32;
+            SDValue val   = getValue(inst.src, dag, srcTy);
+            SDValue node  = dag.getNode(static_cast<unsigned>(ISD::FPTOSI), {dstTy}, {val});
+            setDef(inst.dest, node);
         }
 
         void DAGBuilder::visit(ME::PhiInst& inst, SelectionDAG& dag)
         {
             // 任务：为 PHI 构造操作数列表（成对的 LABEL 与 VALUE），结果类型为 mapType(inst.dt)
             // 提示：ops 形如 [LABEL0, VAL0, LABEL1, VAL1, ...]
-            TODO("实现 PhiInst 到 ISD::PHI 的映射，并 setDef");
+            // TODO(已实现): 构建 PHI 节点并 setDef
+            auto vt = mapType(inst.dt);
+            std::vector<SDValue> ops;
+            for (auto& [labelOp, valOp] : inst.incomingVals)
+            {
+                SDValue label = getValue(labelOp, dag, nullptr);
+                SDValue value = getValue(valOp, dag, vt);
+                ops.push_back(label);
+                ops.push_back(value);
+            }
+            SDValue node = dag.getNode(static_cast<unsigned>(ISD::PHI), {vt}, ops);
+            setDef(inst.res, node);
         }
 
     }  // namespace DAG

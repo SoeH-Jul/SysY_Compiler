@@ -30,19 +30,35 @@ namespace BE::Targeting::RV64
 {
     namespace
     {
+        BackendTarget* createTargetInstance() { return new Target(); }
+
         struct AutoRegister
         {
             AutoRegister()
             {
-                BE::Targeting::TargetRegistry::registerTargetFactory("riscv64", []() { return new Target(); });
-                BE::Targeting::TargetRegistry::registerTargetFactory("riscv", []() { return new Target(); });
-                BE::Targeting::TargetRegistry::registerTargetFactory("rv64", []() { return new Target(); });
+                BE::Targeting::TargetRegistry::registerTargetFactory("riscv64", &createTargetInstance);
+                BE::Targeting::TargetRegistry::registerTargetFactory("riscv", &createTargetInstance);
+                BE::Targeting::TargetRegistry::registerTargetFactory("rv64", &createTargetInstance);
             }
-        } s_auto_register;
+        };
+
+        [[maybe_unused]] static AutoRegister s_auto_register;
     }  // namespace
 
     namespace
     {
+        static void runInstructionSelection(ME::Module* ir,
+                                            BE::Module* backend,
+                                            BE::Targeting::BackendTarget* target)
+        {
+            if (!ir || !backend) return;
+
+            if (target) target->buildDAG(ir);
+
+            BE::RV64::DAGIsel isel(ir, backend, target);
+            isel.run();
+        }
+
         static void runPreRAPasses(BE::Module& m, const BE::Targeting::TargetInstrAdapter* adapter)
         {
             BE::RV64::Passes::Lowering::FrameLoweringPass frameLowering;
@@ -73,10 +89,7 @@ namespace BE::Targeting::RV64
         static BE::Targeting::RV64::RegInfo      s_regInfo;
         BE::Targeting::setTargetInstrAdapter(&s_adapter);
 
-        TODO("选择一种 Instruction Selector 实现，并完成指令选择");
-        // BE::RV64::DAGIsel isel(ir, backend, this);
-        // BE::RV64::IRIsel isel(ir, backend, this);
-        // isel.run();
+        runInstructionSelection(ir, backend, this);
 
         runPreRAPasses(*backend, &s_adapter);
         runRAPipeline(*backend, s_regInfo);

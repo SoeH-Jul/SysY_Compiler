@@ -6,24 +6,200 @@ namespace BE::Targeting::RV64
 {
     using namespace BE::RV64;
 
-    bool InstrAdapter::isCall(BE::MInstruction* inst) const { TODO("判断是否为调用指令"); }
+    namespace
+    {
+        Operator selectLoadOp(BE::DataType* dt)
+        {
+            if (dt == BE::F32) return Operator::FLW;
+            if (dt == BE::F64) return Operator::FLD;
+            if (dt == BE::I32) return Operator::LW;
+            return Operator::LD;
+        }
 
-    bool InstrAdapter::isReturn(BE::MInstruction* inst) const { TODO("判断是否为返回指令"); }
+        Operator selectStoreOp(BE::DataType* dt)
+        {
+            if (dt == BE::F32) return Operator::FSW;
+            if (dt == BE::F64) return Operator::FSD;
+            if (dt == BE::I32) return Operator::SW;
+            return Operator::SD;
+        }
+    }  // namespace
 
-    bool InstrAdapter::isUncondBranch(BE::MInstruction* inst) const { TODO("判断是否为无条件跳转指令"); }
+    bool InstrAdapter::isCall(BE::MInstruction* inst) const
+    {
+        if (auto* ri = dynamic_cast<Instr*>(inst)) return ri->op == Operator::CALL;
+        return false;
+    }
 
-    bool InstrAdapter::isCondBranch(BE::MInstruction* inst) const { TODO("判断是否为条件跳转指令"); }
+    bool InstrAdapter::isReturn(BE::MInstruction* inst) const
+    {
+        if (auto* ri = dynamic_cast<Instr*>(inst)) return ri->op == Operator::JALR && ri->rs1 == PR::ra;
+        return false;
+    }
 
-    int InstrAdapter::extractBranchTarget(BE::MInstruction* inst) const { TODO("从分支指令中提取目标基本块标签 ID"); }
+    bool InstrAdapter::isUncondBranch(BE::MInstruction* inst) const
+    {
+        if (auto* ri = dynamic_cast<Instr*>(inst)) return ri->op == Operator::JAL;
+        return false;
+    }
+
+    bool InstrAdapter::isCondBranch(BE::MInstruction* inst) const
+    {
+        if (auto* ri = dynamic_cast<Instr*>(inst))
+        {
+            switch (ri->op)
+            {
+                case Operator::BEQ:
+                case Operator::BNE:
+                case Operator::BLT:
+                case Operator::BGE:
+                case Operator::BLTU:
+                case Operator::BGEU:
+                case Operator::BGT:
+                case Operator::BLE:
+                case Operator::BGTU:
+                case Operator::BLEU: return true;
+                default: break;
+            }
+        }
+        return false;
+    }
+
+    int InstrAdapter::extractBranchTarget(BE::MInstruction* inst) const
+    {
+        auto* ri = dynamic_cast<Instr*>(inst);
+        if (!ri) return -1;
+        if (ri->use_label) return ri->label.jmp_label;
+        return -1;
+    }
 
     void InstrAdapter::enumUses(BE::MInstruction* inst, std::vector<BE::Register>& out) const
     {
-        TODO("统计指令使用的寄存器，存入vector out中");
+        if (auto* ri = dynamic_cast<Instr*>(inst))
+        {
+            auto append = [&](const BE::Register& r) {
+                if (r.dt != nullptr) out.push_back(r);
+            };
+            switch (ri->op)
+            {
+                case Operator::JALR:
+                case Operator::ADDI:
+                case Operator::ADDIW:
+                case Operator::SLLI:
+                case Operator::SRLI:
+                case Operator::SRAI:
+                case Operator::SLLIW:
+                case Operator::SRLIW:
+                case Operator::SRAIW:
+                case Operator::ANDI:
+                case Operator::ORI:
+                case Operator::XORI:
+                case Operator::SLTI:
+                case Operator::SLTIU:
+                case Operator::LW:
+                case Operator::LD:
+                case Operator::FLW:
+                case Operator::FLD:
+                case Operator::CALL:
+                case Operator::RET: append(ri->rs1); break;
+                case Operator::SW:
+                case Operator::SD:
+                case Operator::FSW:
+                case Operator::FSD:
+                case Operator::BEQ:
+                case Operator::BNE:
+                case Operator::BLT:
+                case Operator::BGE:
+                case Operator::BLTU:
+                case Operator::BGEU:
+                case Operator::BGT:
+                case Operator::BLE:
+                case Operator::BGTU:
+                case Operator::BLEU:
+                case Operator::ADD:
+                case Operator::ADDW:
+                case Operator::SUB:
+                case Operator::SUBW:
+                case Operator::MUL:
+                case Operator::MULW:
+                case Operator::DIV:
+                case Operator::DIVW:
+                case Operator::REM:
+                case Operator::REMW:
+                case Operator::SLL:
+                case Operator::SRL:
+                case Operator::SRA:
+                case Operator::AND:
+                case Operator::OR:
+                case Operator::XOR:
+                case Operator::SLT:
+                case Operator::SLTU:
+                case Operator::FADD_S:
+                case Operator::FSUB_S:
+                case Operator::FMUL_S:
+                case Operator::FDIV_S:
+                case Operator::FEQ_S:
+                case Operator::FLT_S:
+                case Operator::FLE_S:
+                case Operator::FMIN_S:
+                case Operator::FMAX_S:
+                case Operator::FMV_X_W:
+                case Operator::FCVT_S_W:
+                case Operator::FCVT_W_S:
+                case Operator::ZEXT_W:
+                case Operator::FNEG_S:
+                case Operator::FMV_S:
+                case Operator::FMV_D:
+                case Operator::FMV_W_X:
+                    append(ri->rs1);
+                    append(ri->rs2);
+                    break;
+                default: break;
+            }
+            if (ri->op == Operator::CALL)
+            {
+                static const Register argIntRegs[] =
+                    {PR::a0, PR::a1, PR::a2, PR::a3, PR::a4, PR::a5, PR::a6, PR::a7};
+                static const Register argFloatRegs[] =
+                    {PR::fa0, PR::fa1, PR::fa2, PR::fa3, PR::fa4, PR::fa5, PR::fa6, PR::fa7};
+                for (int i = 0; i < ri->call_ireg_cnt && i < 8; ++i) append(argIntRegs[i]);
+                for (int i = 0; i < ri->call_freg_cnt && i < 8; ++i) append(argFloatRegs[i]);
+            }
+        }
     }
 
     void InstrAdapter::enumDefs(BE::MInstruction* inst, std::vector<BE::Register>& out) const
     {
-        TODO("统计指令定义的寄存器，存入vector out中(可能为空集)");
+        if (auto* ri = dynamic_cast<Instr*>(inst))
+        {
+            auto append = [&](const BE::Register& r) {
+                if (r.dt != nullptr) out.push_back(r);
+            };
+            switch (ri->op)
+            {
+                case Operator::SW:
+                case Operator::SD:
+                case Operator::FSW:
+                case Operator::FSD:
+                case Operator::BEQ:
+                case Operator::BNE:
+                case Operator::BLT:
+                case Operator::BGE:
+                case Operator::BLTU:
+                case Operator::BGEU:
+                case Operator::BGT:
+                case Operator::BLE:
+                case Operator::BGTU:
+                case Operator::BLEU:
+                case Operator::RET:
+                case Operator::JAL: break;
+                case Operator::CALL:
+                    append(PR::a0);
+                    append(PR::fa0);
+                    break;
+                default: append(ri->rd); break;
+            }
+        }
     }
 
     static void replaceReg(BE::Register& slot, const BE::Register& from, const BE::Register& to)
@@ -48,18 +224,30 @@ namespace BE::Targeting::RV64
 
     void InstrAdapter::enumPhysRegs(BE::MInstruction* inst, std::vector<BE::Register>& out) const
     {
-        TODO("统计该指令中出现的“物理寄存器，存入vector out中");
+        if (auto* ri = dynamic_cast<Instr*>(inst))
+        {
+            auto append = [&](const BE::Register& r) {
+                if (!r.isVreg) out.push_back(r);
+            };
+            append(ri->rd);
+            append(ri->rs1);
+            append(ri->rs2);
+        }
     }
 
     void InstrAdapter::insertReloadBefore(
         BE::Block* block, std::deque<BE::MInstruction*>::iterator it, const BE::Register& physReg, int frameIndex) const
     {
-        TODO("实现 insertReloadBefore");
+        auto* inst = createIInst(selectLoadOp(physReg.dt), physReg, PR::sp, frameIndex);
+        block->insts.insert(it, inst);
     }
 
     void InstrAdapter::insertSpillAfter(
         BE::Block* block, std::deque<BE::MInstruction*>::iterator it, const BE::Register& physReg, int frameIndex) const
     {
-        TODO("实现 insertSpillAfter");
+        auto next = it;
+        ++next;
+        auto* inst = createSInst(selectStoreOp(physReg.dt), physReg, PR::sp, frameIndex);
+        block->insts.insert(next, inst);
     }
 }  // namespace BE::Targeting::RV64

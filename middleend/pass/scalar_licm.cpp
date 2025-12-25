@@ -180,7 +180,11 @@ namespace
             case Operator::SHL:
             case Operator::ASHR:
             case Operator::LSHR:
-            case Operator::MOD: return true;
+            case Operator::MOD:
+            case Operator::GETELEMENTPTR:
+            case Operator::SITOFP:
+            case Operator::FPTOSI:
+            case Operator::ZEXT: return true;
             default: break;
         }
         return false;
@@ -281,6 +285,51 @@ namespace
         block->insts.insert(position, inst);
     }
 
+
+    Operand* getPointerBase(Operand* ptr, const std::unordered_map<size_t, Instruction*>& regDef,
+        std::unordered_set<size_t>& visiting)
+    {
+        if (!ptr) return nullptr;
+        if (ptr->getType() != OperandType::REG) return ptr;
+        size_t reg = ptr->getRegNum();
+        if (!visiting.insert(reg).second) return ptr;
+        auto it = regDef.find(reg);
+        if (it == regDef.end() || !it->second) return ptr;
+        Instruction* def = it->second;
+        if (def->opcode == Operator::GETELEMENTPTR)
+        {
+            auto* gep = static_cast<GEPInst*>(def);
+            Operand* res = getPointerBase(gep->basePtr, regDef, visiting);
+            visiting.erase(reg);
+            return res;
+        }
+        visiting.erase(reg);
+        return ptr;
+    }
+
+    Operand* getPointerBase(Operand* ptr, const std::unordered_map<size_t, Instruction*>& regDef)
+    {
+        std::unordered_set<size_t> visiting;
+        return getPointerBase(ptr, regDef, visiting);
+    }
+
+    bool isImpureBuiltin(const std::string& name)
+    {
+        static const std::unordered_set<std::string> impure = {"getint", "getch", "getarray", "getfloat", "getfarray",
+            "putint", "putch", "putarray", "putfloat", "putfarray", "_sysy_starttime", "_sysy_stoptime",
+            "llvm.memset.p0.i32", "llvm.memcpy.p0.p0.i32"};
+        return impure.count(name) > 0;
+    }
+
+    bool isLikelyPureCall(const std::string& name)
+    {
+        if (isImpureBuiltin(name)) return false;
+        if (name.empty()) return false;
+        if (name.rfind("pure_", 0) == 0) return true;
+        return false;
+    }
+
+
     bool hoistLoop(const LoopInfo& loop, Analysis::CFG* cfg, const std::vector<int>& immDom,
         std::unordered_map<size_t, Block*>& blocks, std::unordered_map<size_t, Instruction*>& regDef,
         std::unordered_map<Instruction*, size_t>& instBlock)
@@ -288,6 +337,32 @@ namespace
         if (!loop.header || !loop.preheader) return false;
         std::unordered_set<Instruction*> invariant;
         std::unordered_set<Instruction*> candidates;
+
+        std::unordered_set<Operand*> loopStoreBases;
+        bool loopHasImpureCall = false;
+        for (size_t blockId : loop.blocks)
+        {
+            auto itBlk = blocks.find(blockId);
+            if (itBlk == blocks.end()) continue;
+            Block* block = itBlk->second;
+            for (auto* inst : block->insts)
+            {
+                if (!inst) continue;
+                if (inst->opcode == Operator::STORE)
+                {
+                    auto* store = static_cast<StoreInst*>(inst);
+                    if (!store || !store->ptr) continue;
+                    Operand* base = getPointerBase(store->ptr, regDef);
+                    if (base) loopStoreBases.insert(base);
+                }
+                else if (inst->opcode == Operator::CALL)
+                {
+                    auto* call = static_cast<CallInst*>(inst);
+                    if (!call || !isLikelyPureCall(call->funcName)) loopHasImpureCall = true;
+                }
+            }
+        }
+
 
         std::vector<size_t> latchBlocks;
         if (cfg && loop.headerId < cfg->invG_id.size())
@@ -344,10 +419,10 @@ namespace
                 for (auto* inst : block->insts)
                 {
                     if (!inst || inst->isTerminator()) continue;
-                    if (inst->opcode == Operator::PHI || inst->opcode == Operator::STORE ||
-                        inst->opcode == Operator::CALL)
-                        continue;
-                    if (!isPureInstruction(inst)) continue;
+                    if (inst->opcode == Operator::PHI || inst->opcode == Operator::STORE) continue;
+                    bool isLoad = inst->opcode == Operator::LOAD;
+                    bool isCall = inst->opcode == Operator::CALL;
+                    if (!isLoad && !isCall && !isPureInstruction(inst)) continue;
                     if (invariant.count(inst)) continue;
 
                     if (!executesEveryIter(blockId)) continue;
@@ -370,6 +445,21 @@ namespace
                     });
 
                     if (!ok) continue;
+                    if (isLoad)
+                    {
+                        if (loopHasImpureCall) continue;
+                        auto* load = static_cast<LoadInst*>(inst);
+                        Operand* base = getPointerBase(load->ptr, regDef);
+                        if (!base) continue;
+                        if (base->getType() != OperandType::GLOBAL) continue;
+                        if (loopStoreBases.count(base)) continue;
+                    }
+                    if (isCall)
+                    {
+                        auto* call = static_cast<CallInst*>(inst);
+                        if (!call->res || call->retType == DataType::VOID) continue;
+                        if (!isLikelyPureCall(call->funcName)) continue;
+                    }
                     invariant.insert(inst);
                     progress = true;
                 }

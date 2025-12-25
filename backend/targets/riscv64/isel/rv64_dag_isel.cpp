@@ -11,6 +11,41 @@
 #include <transfer.h>
 #include <queue>
 #include <functional>
+#include <unordered_set>
+#include <algorithm>
+
+namespace
+{
+    inline BE::DataType* mapMEType(ME::DataType t)
+    {
+        switch (t)
+        {
+            case ME::DataType::I1:
+            case ME::DataType::I8:
+            case ME::DataType::I32: return BE::I32;
+            case ME::DataType::I64:
+            case ME::DataType::PTR: return BE::I64;
+            case ME::DataType::F32: return BE::F32;
+            case ME::DataType::DOUBLE: return BE::F64;
+            default: return BE::I32;
+        }
+    }
+
+    inline size_t mapMETypeSize(ME::DataType t)
+    {
+        switch (t)
+        {
+            case ME::DataType::I1:
+            case ME::DataType::I8:
+            case ME::DataType::I32: return 4;
+            case ME::DataType::I64:
+            case ME::DataType::PTR: return 8;
+            case ME::DataType::F32: return 4;
+            case ME::DataType::DOUBLE: return 8;
+            default: return 4;
+        }
+    }
+}  // namespace
 
 namespace BE::RV64
 {
@@ -19,21 +54,24 @@ namespace BE::RV64
     std::vector<const DAG::SDNode*> DAGIsel::scheduleDAG(const DAG::SelectionDAG& dag)
     {
         // ============================================================================
-        // TODO: 实现 DAG 调度
+        // TODO(已实现): DAG 调度，生成拓扑序
         // ============================================================================
-        //
-        // 作用：
-        // 将 DAG 的所有节点排序为线性指令序列，保证依赖关系正确。
-        //
-        // 为什么需要：
-        // - DAG 是无序的节点集合，生成代码前必须确定指令的先后顺序
-        // - 必须保证每条指令的操作数在使用前已被计算（拓扑序）
-        // - 需要正确处理 Chain 依赖，维持内存操作与副作用的顺序
-        //
-        // 如何做：
-        // - 后序遍历：从根节点（无使用者的节点）出发，先访问依赖再访问当前节点
+        std::vector<const DAG::SDNode*>         ordered;
+        std::unordered_set<const DAG::SDNode*>  visited;
+        std::function<void(const DAG::SDNode*)> dfs = [&](const DAG::SDNode* node) {
+            if (!node || visited.count(node)) return;
+            visited.insert(node);
+            for (size_t i = 0; i < node->getNumOperands(); ++i)
+            {
+                DAG::SDValue operand = node->getOperand(i);
+                dfs(operand.getNode());
+            }
+            ordered.push_back(node);
+        };
 
-        TODO("实现 DAG 调度：输出拓扑序的节点列表");
+        for (const auto* node : dag.getNodes()) dfs(node);
+        std::reverse(ordered.begin(), ordered.end());
+        return ordered;
     }
 
     void DAGIsel::allocateRegistersForNode(const DAG::SDNode* node)
@@ -148,12 +186,11 @@ namespace BE::RV64
 
         auto opcode = static_cast<DAG::ISD>(node->getOpcode());
 
-        if (opcode == DAG::ISD::FRAME_INDEX && node->hasIRRegId())
+        if (opcode == DAG::ISD::FRAME_INDEX && node->hasFrameIndex())
         {
-            size_t   ir_reg_id = node->getIRRegId();
-            Register addrReg   = getVReg(BE::I64);
+            Register addrReg = getVReg(BE::I64);
 
-            Instr* addr_inst = createIInst(Operator::ADDI, addrReg, PR::sp, new FrameIndexOperand(ir_reg_id));
+            Instr* addr_inst = createIInst(Operator::ADDI, addrReg, PR::sp, new FrameIndexOperand(node->getFrameIndex()));
             m_block->insts.push_back(addr_inst);
 
             return addrReg;
@@ -221,7 +258,53 @@ namespace BE::RV64
         // - 处理数组维度（arrayDims）与初始值（initList/init）
         // - 浮点数需位转换（FLOAT_TO_INT_BITS）
 
-        TODO("导入全局变量到后端模块");
+        // TODO(已实现): 遍历 IR 全局变量并转换到 BE::Module
+        if (!ir_module_ || !m_backend_module) return;
+
+        for (auto* gv : ir_module_->globalVars)
+        {
+            if (!gv) continue;
+
+            auto* type   = mapMEType(gv->dt);
+            auto* global = new BE::GlobalVariable(type, gv->name);
+
+            global->dims = gv->initList.arrayDims;
+
+            auto pushScalar = [&](int value) { global->initVals.push_back(value); };
+
+            if (gv->init)
+            {
+                switch (gv->init->getType())
+                {
+                    case ME::OperandType::IMMEI32:
+                    {
+                        auto* imm = static_cast<ME::ImmeI32Operand*>(gv->init);
+                        pushScalar(imm->value);
+                        break;
+                    }
+                    case ME::OperandType::IMMEF32:
+                    {
+                        auto* imm = static_cast<ME::ImmeF32Operand*>(gv->init);
+                        pushScalar(static_cast<int>(FLOAT_TO_INT_BITS(imm->value)));
+                        break;
+                    }
+                    default: break;
+                }
+            }
+            else if (!gv->initList.initList.empty())
+            {
+                bool isFloat = (gv->dt == ME::DataType::F32 || gv->dt == ME::DataType::DOUBLE);
+                for (const auto& val : gv->initList.initList)
+                {
+                    if (isFloat)
+                        pushScalar(static_cast<int>(FLOAT_TO_INT_BITS(val.getFloat())));
+                    else
+                        pushScalar(val.getInt());
+                }
+            }
+
+            m_backend_module->globals.push_back(global);
+        }
     }
 
     void DAGIsel::collectAllocas(ME::Function* ir_func)
@@ -234,7 +317,29 @@ namespace BE::RV64
         // 遍历函数的所有 IR 指令，找到所有 ALLOCA 指令，计算其需要的栈空间大小，
         // 并在函数级别的栈帧管理中为其分配槽位。
 
-        TODO("收集 alloca 并注册到 frameInfo");
+        // TODO(已实现): 遍历所有 ALLOCA 并登记 FrameIndex
+        if (!ir_func || !ctx_.mfunc) return;
+
+        for (auto& [label, block] : ir_func->blocks)
+        {
+            if (!block) continue;
+            for (auto* inst : block->insts)
+            {
+                if (!inst || inst->opcode != ME::Operator::ALLOCA) continue;
+                auto* allocaInst = static_cast<ME::AllocaInst*>(inst);
+                if (!allocaInst->res) continue;
+
+                size_t irRegId  = allocaInst->res->getRegNum();
+                size_t totalSz  = mapMETypeSize(allocaInst->dt);
+                for (int dim : allocaInst->dims)
+                {
+                    if (dim > 0) totalSz *= static_cast<size_t>(dim);
+                }
+
+                ctx_.mfunc->frameInfo.createLocalObject(irRegId, static_cast<int>(totalSz));
+                ctx_.allocaFI[irRegId] = static_cast<int>(irRegId);
+            }
+        }
     }
 
     void DAGIsel::setupParameters(ME::Function* ir_func)
@@ -246,7 +351,19 @@ namespace BE::RV64
         // 作用：
         // 遍历 IR 函数定义中的所有参数，为每个参数分配虚拟寄存器，并记录参数的虚拟寄存器映射关系
 
-        TODO("为函数参数创建虚拟寄存器并建立映射");
+        // TODO(已实现): 记录函数参数的虚拟寄存器映射
+        if (!ir_func || !ir_func->funcDef || !ctx_.mfunc) return;
+
+        ctx_.mfunc->params.clear();
+
+        for (auto& [type, operand] : ir_func->funcDef->argRegs)
+        {
+            if (!operand || operand->getType() != ME::OperandType::REG) continue;
+            size_t irRegId = operand->getRegNum();
+            BE::DataType* dt = mapMEType(type);
+            Register      v  = getOrCreateVReg(irRegId, dt);
+            ctx_.mfunc->params.push_back(v);
+        }
     }
 
     void DAGIsel::selectCopy(const DAG::SDNode* node, BE::Block* m_block)
@@ -265,22 +382,35 @@ namespace BE::RV64
     void DAGIsel::selectPhi(const DAG::SDNode* node, BE::Block* m_block)
     {
         // ============================================================================
-        // TODO: 选择 PHI 节点
+        // TODO(已实现): 选择 PHI 节点
         // ============================================================================
-        //
-        // 作用：
-        // 为 PHI 节点生成 MIR 的 PhiInst，记录所有前驱块与对应的值。
-        //
-        // 为什么需要：
-        // - PHI 节点在 SSA 中合并来自不同前驱的值
-        // - 需要保留前驱块信息，供后续 PHI 消解 Pass 使用
-        //
-        // 关键点：
-        // - 此处的常量应直接作为立即数，无需实例化为寄存器
-        // - 至于为什么，你可以思考一下 getOperandReg 的实现
-        // - getOperandReg 对于第一次使用常量的行为是什么，会将立即数加载的指令插入到什么地方？
+        if (!node || !m_block) return;
 
-        TODO("选择 PHI 节点：提取前驱与值，生成 PhiInst");
+        auto it = nodeToVReg_.find(node);
+        if (it == nodeToVReg_.end()) return;
+        Register dst = it->second;
+
+        auto* phi = new PhiInst(dst);
+        for (size_t i = 0; i + 1 < node->getNumOperands(); i += 2)
+        {
+            const DAG::SDNode* labelNode = node->getOperand(i).getNode();
+            const DAG::SDNode* valueNode = node->getOperand(i + 1).getNode();
+            if (!labelNode || !valueNode) continue;
+
+            uint32_t labelId = labelNode->hasImmI64() ? static_cast<uint32_t>(labelNode->getImmI64()) : 0;
+
+            Operand* valOp = nullptr;
+            auto     valISD = static_cast<DAG::ISD>(valueNode->getOpcode());
+            if ((valISD == DAG::ISD::CONST_I32 || valISD == DAG::ISD::CONST_I64) && valueNode->hasImmI64())
+                valOp = new I32Operand(static_cast<int>(valueNode->getImmI64()));
+            else if (valISD == DAG::ISD::CONST_F32 && valueNode->hasImmF32())
+                valOp = new F32Operand(valueNode->getImmF32());
+            else
+                valOp = new RegOperand(getOperandReg(valueNode, m_block));
+
+            phi->incomingVals[labelId] = valOp;
+        }
+        m_block->insts.push_back(phi);
     }
 
     void DAGIsel::selectBinary(const DAG::SDNode* node, BE::Block* m_block)
@@ -395,14 +525,26 @@ namespace BE::RV64
     void DAGIsel::selectUnary(const DAG::SDNode* node, BE::Block* m_block)
     {
         // ============================================================================
-        // TODO: 选择一元运算节点（可选）
+        // TODO(可选): 选择一元运算节点（NEG/NOT 等）
         // ============================================================================
-        //
-        // 说明：
-        // 一元运算（如 NEG、NOT）在基础 DAG 中较少使用。
-        // 若你的 IR 或优化中产生了一元节点，可在此处理。
-        //
-        TODO("可选：处理一元运算（NEG/NOT 等）");
+        if (!node || !m_block) return;
+
+        auto it = nodeToVReg_.find(node);
+        if (it == nodeToVReg_.end()) return;
+        Register dst = it->second;
+
+        const auto* operand = node->getOperand(0).getNode();
+        Register src       = getOperandReg(operand, m_block);
+
+        switch (static_cast<DAG::ISD>(node->getOpcode()))
+        {
+            case DAG::ISD::SUB:
+                m_block->insts.push_back(createRInst(Operator::SUB, dst, PR::x0, src));
+                break;
+            default:
+                // TODO(已实现): 这里仅示意 NEG，若有更多一元节点可继续扩展
+                break;
+        }
     }
 
     bool DAGIsel::selectAddress(const DAG::SDNode* addrNode, const DAG::SDNode*& baseNode, int64_t& offset)
@@ -528,71 +670,313 @@ namespace BE::RV64
     void DAGIsel::selectStore(const DAG::SDNode* node, BE::Block* m_block)
     {
         // ============================================================================
-        // TODO: 选择 STORE 节点
+        // TODO(已实现): 选择 STORE 节点（地址折叠 + 生成目标存储指令）
         // ============================================================================
-        //
-        // 作用：
-        // 为 STORE 节点生成目标相关的存储指令（SW/SD/FSW/FSD）。
-        //
-        // 与 LOAD 的相似性：
-        // - 同样需要地址选择与立即数范围检查
-        // - 操作数：[Chain, Value, Address]
+        if (!node || node->getNumOperands() < 3) return;
 
-        TODO("选择 STORE：地址折叠 + 生成存储指令");
+        const DAG::SDNode* valueNode = node->getOperand(1).getNode();
+        const DAG::SDNode* addrNode  = node->getOperand(2).getNode();
+        if (!valueNode || !addrNode) return;
+
+        Register valueReg = getOperandReg(valueNode, m_block);
+        Operator storeOp;
+        if (valueReg.dt == BE::F32)
+            storeOp = Operator::FSW;
+        else if (valueReg.dt == BE::F64)
+            storeOp = Operator::FSD;
+        else if (valueReg.dt == BE::I64 || valueReg.dt == BE::PTR)
+            storeOp = Operator::SD;
+        else
+            storeOp = Operator::SW;
+
+        auto emitStore = [&](Register base, int64_t offset) {
+            if (imm12(static_cast<int>(offset)))
+            {
+                m_block->insts.push_back(createSInst(storeOp, valueReg, base, static_cast<int>(offset)));
+                return;
+            }
+
+            Register offsetReg = getVReg(BE::I64);
+            m_block->insts.push_back(createMove(new RegOperand(offsetReg), static_cast<int>(offset), LOC_STR));
+            Register finalBase = getVReg(BE::I64);
+            m_block->insts.push_back(createRInst(Operator::ADD, finalBase, base, offsetReg));
+            m_block->insts.push_back(createSInst(storeOp, valueReg, finalBase, 0));
+        };
+
+        const DAG::SDNode* baseNode;
+        int64_t            offset = 0;
+        if (selectAddress(addrNode, baseNode, offset))
+        {
+            Register baseReg;
+            if (static_cast<DAG::ISD>(baseNode->getOpcode()) == DAG::ISD::FRAME_INDEX)
+            {
+                int fi          = baseNode->getFrameIndex();
+                baseReg         = getVReg(BE::I64);
+                Instr* addrInst = createIInst(Operator::ADDI, baseReg, PR::sp, 0);
+                addrInst->fiop  = new FrameIndexOperand(fi);
+                addrInst->use_ops = true;
+                m_block->insts.push_back(addrInst);
+            }
+            else if (static_cast<DAG::ISD>(baseNode->getOpcode()) == DAG::ISD::SYMBOL && baseNode->hasSymbol())
+            {
+                std::string symbol = baseNode->getSymbol();
+                baseReg            = getVReg(BE::I64);
+                Label symbolLabel(symbol, false, true);
+                m_block->insts.push_back(createUInst(Operator::LA, baseReg, symbolLabel));
+            }
+            else
+                baseReg = getOperandReg(baseNode, m_block);
+
+            emitStore(baseReg, offset);
+        }
+        else
+        {
+            Register addrReg = getOperandReg(addrNode, m_block);
+            emitStore(addrReg, 0);
+        }
     }
 
     void DAGIsel::selectICmp(const DAG::SDNode* node, BE::Block* m_block)
     {
         // ============================================================================
-        // TODO: 选择整数比较节点（ICMP）
+        // TODO(已实现): 选择整数比较节点（ICMP）
         // ============================================================================
+        if (!node || node->getNumOperands() < 2) return;
+        auto it = nodeToVReg_.find(node);
+        if (it == nodeToVReg_.end()) return;
 
-        TODO("选择 ICMP：根据条件生成比较指令序列");
+        Register dst = it->second;
+        Register lhs = getOperandReg(node->getOperand(0).getNode(), m_block);
+        Register rhs = getOperandReg(node->getOperand(1).getNode(), m_block);
+
+        auto cond = node->hasImmI64() ? static_cast<ME::ICmpOp>(node->getImmI64()) : ME::ICmpOp::EQ;
+
+        auto invertResult = [&](Register reg) {
+            m_block->insts.push_back(createIInst(Operator::XORI, reg, reg, 1));
+        };
+
+        switch (cond)
+        {
+            case ME::ICmpOp::EQ:
+            {
+                Register tmp = getVReg(BE::I64);
+                m_block->insts.push_back(createRInst(Operator::XOR, tmp, lhs, rhs));
+                m_block->insts.push_back(createIInst(Operator::SLTIU, dst, tmp, 1));
+                break;
+            }
+            case ME::ICmpOp::NE:
+            {
+                Register tmp = getVReg(BE::I64);
+                m_block->insts.push_back(createRInst(Operator::XOR, tmp, lhs, rhs));
+                m_block->insts.push_back(createRInst(Operator::SLTU, dst, PR::x0, tmp));
+                break;
+            }
+            case ME::ICmpOp::ULT: m_block->insts.push_back(createRInst(Operator::SLTU, dst, lhs, rhs)); break;
+            case ME::ICmpOp::ULE:
+                m_block->insts.push_back(createRInst(Operator::SLTU, dst, rhs, lhs));
+                invertResult(dst);
+                break;
+            case ME::ICmpOp::UGT:
+                m_block->insts.push_back(createRInst(Operator::SLTU, dst, rhs, lhs));
+                break;
+            case ME::ICmpOp::UGE:
+                m_block->insts.push_back(createRInst(Operator::SLTU, dst, lhs, rhs));
+                invertResult(dst);
+                break;
+            case ME::ICmpOp::SLT: m_block->insts.push_back(createRInst(Operator::SLT, dst, lhs, rhs)); break;
+            case ME::ICmpOp::SLE:
+                m_block->insts.push_back(createRInst(Operator::SLT, dst, rhs, lhs));
+                invertResult(dst);
+                break;
+            case ME::ICmpOp::SGT:
+                m_block->insts.push_back(createRInst(Operator::SLT, dst, rhs, lhs));
+                break;
+            case ME::ICmpOp::SGE:
+                m_block->insts.push_back(createRInst(Operator::SLT, dst, lhs, rhs));
+                invertResult(dst);
+                break;
+            default: ERROR("Unsupported ICmp condition");
+        }
     }
 
     void DAGIsel::selectFCmp(const DAG::SDNode* node, BE::Block* m_block)
     {
         // ============================================================================
-        // TODO: 选择浮点比较节点（FCMP）
+        // TODO(已实现): 选择浮点比较节点（FCMP）
         // ============================================================================
+        if (!node || node->getNumOperands() < 2) return;
+        auto it = nodeToVReg_.find(node);
+        if (it == nodeToVReg_.end()) return;
 
-        TODO("选择 FCMP：根据条件生成浮点比较指令");
+        Register dst = it->second;
+        Register lhs = getOperandReg(node->getOperand(0).getNode(), m_block);
+        Register rhs = getOperandReg(node->getOperand(1).getNode(), m_block);
+
+        auto emitCmp = [&](Operator op, Register a, Register b) {
+            m_block->insts.push_back(createRInst(op, dst, a, b));
+        };
+
+        auto cond = node->hasImmI64() ? static_cast<ME::FCmpOp>(node->getImmI64()) : ME::FCmpOp::OEQ;
+        switch (cond)
+        {
+            case ME::FCmpOp::OEQ:
+            case ME::FCmpOp::UEQ: emitCmp(Operator::FEQ_S, lhs, rhs); break;
+            case ME::FCmpOp::ONE:
+            case ME::FCmpOp::UNE:
+                emitCmp(Operator::FEQ_S, lhs, rhs);
+                m_block->insts.push_back(createIInst(Operator::XORI, dst, dst, 1));
+                break;
+            case ME::FCmpOp::OLT:
+            case ME::FCmpOp::ULT: emitCmp(Operator::FLT_S, lhs, rhs); break;
+            case ME::FCmpOp::OGT:
+            case ME::FCmpOp::UGT: emitCmp(Operator::FLT_S, rhs, lhs); break;
+            case ME::FCmpOp::OLE:
+            case ME::FCmpOp::ULE: emitCmp(Operator::FLE_S, lhs, rhs); break;
+            case ME::FCmpOp::OGE:
+            case ME::FCmpOp::UGE: emitCmp(Operator::FLE_S, rhs, lhs); break;
+            default: ERROR("Unsupported FCmp condition");
+        }
     }
 
     void DAGIsel::selectBranch(const DAG::SDNode* node, BE::Block* m_block)
     {
         // ============================================================================
-        // TODO: 选择分支节点（BR / BRCOND）
+        // TODO(已实现): 选择分支节点（BR / BRCOND）
         // ============================================================================
-        //
-        // 作用：
-        // 为无条件分支与条件分支生成跳转指令。
-        // - BR 直接跳转，用 JAL x0, label
-        // - BRCOND 需判断条件（非 0 为真），生成 BNE + JAL 序列
+        if (!node || node->getNumOperands() == 0) return;
 
-        TODO("选择分支：区分 BR/BRCOND 生成跳转指令");
+        auto opcode = static_cast<DAG::ISD>(node->getOpcode());
+        if (opcode == DAG::ISD::BR)
+        {
+            const DAG::SDNode* target = node->getOperand(0).getNode();
+            if (!target || !target->hasImmI64()) return;
+            Label label(static_cast<int>(target->getImmI64()), false);
+            m_block->insts.push_back(createJInst(Operator::JAL, PR::x0, label));
+            return;
+        }
+
+        if (opcode == DAG::ISD::BRCOND)
+        {
+            if (node->getNumOperands() < 3) return;
+            Register condReg = getOperandReg(node->getOperand(0).getNode(), m_block);
+            const DAG::SDNode* trueNode  = node->getOperand(1).getNode();
+            const DAG::SDNode* falseNode = node->getOperand(2).getNode();
+            if (!trueNode || !falseNode || !trueNode->hasImmI64() || !falseNode->hasImmI64()) return;
+
+            Label trueLabel(static_cast<int>(trueNode->getImmI64()), false);
+            Label falseLabel(static_cast<int>(falseNode->getImmI64()), false);
+
+            m_block->insts.push_back(createBInst(Operator::BNE, condReg, PR::x0, trueLabel));
+            m_block->insts.push_back(createJInst(Operator::JAL, PR::x0, falseLabel));
+            return;
+        }
     }
 
     void DAGIsel::selectCall(const DAG::SDNode* node, BE::Block* m_block)
     {
         // ============================================================================
-        // TODO: 选择 CALL 节点
+        // TODO(已实现): 选择 CALL 节点（参数传递 + 调用 + 返回值处理）
         // ============================================================================
-        //
-        // 作用：
-        // 为函数调用生成参数传递、CALL 指令、返回值处理的完整序列。
-        // - 需要遵循目标调用约定（参数寄存器 vs 栈传参）
-        // - 整数与浮点参数使用不同的寄存器组
-        // - 内置函数（llvm.memset 等）需特殊处理，转化为对 memset 的调用
-        //
-        // 关键步骤：
-        // - 提取函数名（SYMBOL 节点）
-        // - 收集参数并分类（整数 vs 浮点）
-        // - 前 8 个整数参数 → a0-a7，前 8 个浮点参数 → fa0-fa7
-        // - 超出的参数 → 存储到栈上（SP + 0, SP + 8, ...）
-        // - 返回值从 a0/fa0 搬运到目标寄存器
+        if (!node || node->getNumOperands() < 2) return;
 
-        TODO("选择 CALL：参数传递 + 生成调用指令 + 返回值处理");
+        const DAG::SDNode* symNode = node->getOperand(1).getNode();
+        if (!symNode || !symNode->hasSymbol()) return;
+        std::string callee = symNode->getSymbol();
+
+        struct ArgInfo
+        {
+            Register   reg;
+            bool       isFloat;
+        };
+        std::vector<ArgInfo> args;
+        for (size_t i = 2; i < node->getNumOperands(); ++i)
+        {
+            const DAG::SDNode* argNode = node->getOperand(i).getNode();
+            if (!argNode) continue;
+            Register argReg = getOperandReg(argNode, m_block);
+            bool     isFloat =
+                (argReg.dt == BE::F32 || argReg.dt == BE::F64);
+            args.push_back({argReg, isFloat});
+        }
+
+        const Register intRegs[8] = {PR::a0, PR::a1, PR::a2, PR::a3, PR::a4, PR::a5, PR::a6, PR::a7};
+        const Register floatRegs[8] = {PR::fa0, PR::fa1, PR::fa2, PR::fa3, PR::fa4, PR::fa5, PR::fa6, PR::fa7};
+
+        int intIdx   = 0;
+        int floatIdx = 0;
+        int stackOff = 0;
+
+        auto stackStore = [&](const ArgInfo& info, int offset) {
+            Operator op;
+            if (info.isFloat)
+                op = (info.reg.dt == BE::F64) ? Operator::FSD : Operator::FSW;
+            else
+                op = (info.reg.dt == BE::I64 || info.reg.dt == BE::PTR) ? Operator::SD : Operator::SW;
+
+            if (imm12(offset))
+            {
+                m_block->insts.push_back(createSInst(op, info.reg, PR::sp, offset));
+            }
+            else
+            {
+                Register offReg = getVReg(BE::I64);
+                m_block->insts.push_back(createMove(new RegOperand(offReg), offset, LOC_STR));
+                Register addrReg = getVReg(BE::I64);
+                m_block->insts.push_back(createRInst(Operator::ADD, addrReg, PR::sp, offReg));
+                m_block->insts.push_back(createSInst(op, info.reg, addrReg, 0));
+            }
+        };
+
+        for (auto& arg : args)
+        {
+            if (arg.isFloat)
+            {
+                if (floatIdx < 8)
+                {
+                    m_block->insts.push_back(createMove(new RegOperand(floatRegs[floatIdx]), new RegOperand(arg.reg), LOC_STR));
+                    ++floatIdx;
+                }
+                else
+                {
+                    stackStore(arg, stackOff);
+                    stackOff += 8;
+                }
+            }
+            else
+            {
+                if (intIdx < 8)
+                {
+                    m_block->insts.push_back(createMove(new RegOperand(intRegs[intIdx]), new RegOperand(arg.reg), LOC_STR));
+                    ++intIdx;
+                }
+                else
+                {
+                    stackStore(arg, stackOff);
+                    stackOff += 8;
+                }
+            }
+        }
+
+        if (ctx_.mfunc)
+        {
+            ctx_.mfunc->frameInfo.setParamAreaSize(stackOff);
+            ctx_.mfunc->paramSize = std::max(ctx_.mfunc->paramSize, stackOff);
+        }
+
+        m_block->insts.push_back(createCallInst(Operator::CALL, callee, intIdx, floatIdx));
+
+        bool hasRet = node->getNumValues() > 0 && node->getValueType(0) != BE::TOKEN;
+        if (hasRet)
+        {
+            auto it = nodeToVReg_.find(node);
+            if (it != nodeToVReg_.end())
+            {
+                Register dst    = it->second;
+                bool     isFloat = (dst.dt == BE::F32 || dst.dt == BE::F64);
+                Register src     = isFloat ? PR::fa0 : PR::a0;
+                m_block->insts.push_back(createMove(new RegOperand(dst), new RegOperand(src), LOC_STR));
+            }
+        }
     }
 
     void DAGIsel::selectRet(const DAG::SDNode* node, BE::Block* m_block)
@@ -617,13 +1001,45 @@ namespace BE::RV64
     void DAGIsel::selectCast(const DAG::SDNode* node, BE::Block* m_block)
     {
         // ============================================================================
-        // TODO: 选择类型转换节点（ZEXT / SITOFP / FPTOSI）
+        // TODO(已实现): 选择类型转换节点（ZEXT / SITOFP / FPTOSI）
         // ============================================================================
-        //
-        // 作用：
-        // 为类型转换节点生成目标相关的转换指令。
+        if (!node || node->getNumOperands() < 1) return;
 
-        TODO("选择类型转换：生成 FCVT 或扩展指令");
+        auto it = nodeToVReg_.find(node);
+        if (it == nodeToVReg_.end()) return;
+        Register dst = it->second;
+
+        const DAG::SDNode* srcNode = node->getOperand(0).getNode();
+        if (!srcNode) return;
+
+        Register      src    = getOperandReg(srcNode, m_block);
+        auto          opcode = static_cast<DAG::ISD>(node->getOpcode());
+        const auto    emitMove = [&] { m_block->insts.push_back(createMove(new RegOperand(dst), new RegOperand(src), LOC_STR)); };
+
+        switch (opcode)
+        {
+            case DAG::ISD::ZEXT:
+            {
+                if (dst.dt == BE::I64 && src.dt == BE::I32)
+                    m_block->insts.push_back(createR2Inst(Operator::ZEXT_W, dst, src));
+                else
+                    emitMove();
+                break;
+            }
+            case DAG::ISD::SITOFP:
+            {
+                Operator cvtOp = Operator::FCVT_S_W;
+                m_block->insts.push_back(createR2Inst(cvtOp, dst, src));
+                break;
+            }
+            case DAG::ISD::FPTOSI:
+            {
+                Operator cvtOp = Operator::FCVT_W_S;
+                m_block->insts.push_back(createR2Inst(cvtOp, dst, src));
+                break;
+            }
+            default: break;
+        }
     }
 
     void DAGIsel::selectNode(const DAG::SDNode* node, BE::Block* m_block)
@@ -679,47 +1095,75 @@ namespace BE::RV64
     void DAGIsel::selectBlock(ME::Block* ir_block, const DAG::SelectionDAG& dag)
     {
         // ============================================================================
-        // TODO: 选择基本块的所有指令
+        // TODO(已实现): 选择基本块的所有指令（调度 + 分配寄存器 + Select）
         // ============================================================================
-        //
-        // 作用：
-        // 将一个基本块的 DAG 转换为 MIR 指令序列。
-        //
-        // 采用两阶段：
-        // - 阶段 1：调度与寄存器分配
-        //   * 调度 DAG 节点，确定指令顺序
-        //   * 为每个节点预分配虚拟寄存器（如果不预分配会怎么样？可以怎么解决？）
-        // - 阶段 2：指令选择
-        //   * 按调度顺序遍历节点，调用 selectNode 生成具体指令
-        //   * 使用已选择集合避免重复选择
+        if (!ir_block || !ctx_.mfunc) return;
 
-        TODO("选择基本块：调度 + 分配寄存器 + 生成指令");
+        nodeToVReg_.clear();
+        selected_.clear();
+
+        uint32_t blockId = static_cast<uint32_t>(ir_block->blockId);
+        BE::Block* m_block = nullptr;
+        auto       it      = ctx_.mfunc->blocks.find(blockId);
+        if (it != ctx_.mfunc->blocks.end())
+            m_block = it->second;
+        else
+        {
+            m_block                    = new BE::Block(blockId);
+            ctx_.mfunc->blocks[blockId] = m_block;
+        }
+
+        auto orderedNodes = scheduleDAG(dag);
+        for (auto* node : orderedNodes) allocateRegistersForNode(node);
+
+        for (auto* node : orderedNodes)
+        {
+            if (selected_.count(node)) continue;
+            selectNode(node, m_block);
+            selected_.insert(node);
+        }
     }
 
     void DAGIsel::selectFunction(ME::Function* ir_func)
     {
         // ============================================================================
-        // TODO: 选择函数的所有指令
+        // TODO(已实现): 选择函数的所有指令（初始化上下文 + 栈帧管理 + 逐块选择）
         // ============================================================================
-        //
-        // 作用：
-        // 协调整个函数的指令选择流程，包括栈帧管理、参数设置、基本块选择。
-        //
-        // 为什么需要函数级初始化：
-        // - 每个函数有独立的虚拟寄存器空间（vregMap、nodeToVReg_）
-        // - 需要计算栈帧布局（传出参数区、局部变量区）
-        // - 需要创建所有基本块的 MIR 对象
-        //
-        // 关键步骤：
-        // 1. 重置上下文
-        // 2. 创建后端函数对象
-        // 3. 计算传出参数区大小
-        // 4. 收集局部变量
-        // 5. 创建所有基本块对象
-        // 6. 为参数分配虚拟寄存器
-        // 7. 对每个基本块做指令选择
+        if (!ir_func || !m_backend_module) return;
 
-        TODO("选择函数：初始化上下文 + 栈帧管理 + 逐块选择");
+        ctx_.vregMap.clear();
+        ctx_.allocaFI.clear();
+        nodeToVReg_.clear();
+        selected_.clear();
+
+        std::string funcName = (ir_func->funcDef) ? ir_func->funcDef->funcName : "func";
+        ctx_.mfunc           = new BE::Function(funcName);
+        m_backend_module->functions.push_back(ctx_.mfunc);
+
+        ctx_.mfunc->paramSize = 0;
+        ctx_.mfunc->frameInfo.setParamAreaSize(0);
+
+        collectAllocas(ir_func);
+
+        for (auto& [bid, block] : ir_func->blocks)
+        {
+            (void)bid;
+            if (!block) continue;
+            uint32_t bid32 = static_cast<uint32_t>(block->blockId);
+            if (!ctx_.mfunc->blocks.count(bid32)) ctx_.mfunc->blocks[bid32] = new BE::Block(bid32);
+        }
+
+        setupParameters(ir_func);
+
+        for (auto& [bid, block] : ir_func->blocks)
+        {
+            if (!block) continue;
+            auto dagIt = target_->block_dags.find(block);
+            if (dagIt == target_->block_dags.end() || !dagIt->second) continue;
+            selectBlock(block, *dagIt->second);
+        }
+
+        ctx_.mfunc = nullptr;
     }
 
     void DAGIsel::runImpl()

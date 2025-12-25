@@ -1,0 +1,22 @@
+const int base = 7;
+
+int pure_callee(int x)
+{
+    return x * 3 + 1;
+}
+
+int main()
+{
+    int n = getint();
+    int i = 0;
+    int sum = 0;
+    while (i < n)
+    {
+        int t = base;
+        sum = sum + pure_callee(t);
+        i = i + 1;
+    }
+    putint(sum);
+    putch(10);
+    return 0;
+}
