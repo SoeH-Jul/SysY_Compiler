@@ -329,6 +329,58 @@ namespace
         return false;
     }
 
+    std::string operandKey(Operand* operand)
+    {
+        if (!operand) return "null";
+        switch (operand->getType())
+        {
+            case OperandType::REG: return "r" + std::to_string(operand->getRegNum());
+            case OperandType::GLOBAL: return operand->toString();
+            default: return operand->toString();
+        }
+    }
+
+    enum class BaseKind
+    {
+        Global,
+        Alloca,
+        Unknown
+    };
+
+    struct BaseInfo
+    {
+        BaseKind    kind{BaseKind::Unknown};
+        Operand*    base{nullptr};
+        std::string key{"unknown"};
+    };
+
+    BaseInfo getPointerBaseInfo(Operand* ptr, const std::unordered_map<size_t, Instruction*>& regDef)
+    {
+        BaseInfo info;
+        Operand* base = getPointerBase(ptr, regDef);
+        if (!base) return info;
+
+        info.base = base;
+        if (base->getType() == OperandType::GLOBAL)
+        {
+            info.kind = BaseKind::Global;
+            info.key  = operandKey(base);
+            return info;
+        }
+        if (base->getType() == OperandType::REG)
+        {
+            auto it = regDef.find(base->getRegNum());
+            if (it != regDef.end() && it->second && it->second->opcode == Operator::ALLOCA)
+            {
+                info.kind = BaseKind::Alloca;
+                info.key  = operandKey(base);
+                return info;
+            }
+        }
+
+        return info;
+    }
+
 
     bool hoistLoop(const LoopInfo& loop, Analysis::CFG* cfg, const std::vector<int>& immDom,
         std::unordered_map<size_t, Block*>& blocks, std::unordered_map<size_t, Instruction*>& regDef,
@@ -338,8 +390,9 @@ namespace
         std::unordered_set<Instruction*> invariant;
         std::unordered_set<Instruction*> candidates;
 
-        std::unordered_set<Operand*> loopStoreBases;
+        std::unordered_set<std::string> loopStoreBases;
         bool loopHasImpureCall = false;
+        bool loopHasUnknownStore = false;
         for (size_t blockId : loop.blocks)
         {
             auto itBlk = blocks.find(blockId);
@@ -352,8 +405,13 @@ namespace
                 {
                     auto* store = static_cast<StoreInst*>(inst);
                     if (!store || !store->ptr) continue;
-                    Operand* base = getPointerBase(store->ptr, regDef);
-                    if (base) loopStoreBases.insert(base);
+                    BaseInfo baseInfo = getPointerBaseInfo(store->ptr, regDef);
+                    if (baseInfo.kind == BaseKind::Unknown)
+                    {
+                        loopHasUnknownStore = true;
+                        continue;
+                    }
+                    loopStoreBases.insert(baseInfo.key);
                 }
                 else if (inst->opcode == Operator::CALL)
                 {
@@ -449,16 +507,27 @@ namespace
                     {
                         if (loopHasImpureCall) continue;
                         auto* load = static_cast<LoadInst*>(inst);
-                        Operand* base = getPointerBase(load->ptr, regDef);
-                        if (!base) continue;
-                        if (base->getType() != OperandType::GLOBAL) continue;
-                        if (loopStoreBases.count(base)) continue;
+                        BaseInfo baseInfo = getPointerBaseInfo(load->ptr, regDef);
+                        if (baseInfo.kind == BaseKind::Unknown) continue;
+                        if (loopHasUnknownStore) continue;
+                        if (loopStoreBases.count(baseInfo.key)) continue;
                     }
                     if (isCall)
                     {
                         auto* call = static_cast<CallInst*>(inst);
                         if (!call->res || call->retType == DataType::VOID) continue;
                         if (!isLikelyPureCall(call->funcName)) continue;
+                        if (loopHasImpureCall) continue;
+                        if (loopHasUnknownStore) continue;
+                        bool argsOk = true;
+                        for (auto& arg : call->args)
+                        {
+                            if (!argsOk) break;
+                            if (arg.first != DataType::PTR) continue;
+                            BaseInfo baseInfo = getPointerBaseInfo(arg.second, regDef);
+                            if (baseInfo.kind == BaseKind::Unknown || loopStoreBases.count(baseInfo.key)) argsOk = false;
+                        }
+                        if (!argsOk) continue;
                     }
                     invariant.insert(inst);
                     progress = true;
