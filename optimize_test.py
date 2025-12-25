@@ -144,12 +144,12 @@ def execute_ir(input,output,opt,stdin,stdout,testout):
         print("\033[93mCompile Error on \033[0m"+input)
         return 0
     
-    result = execute(["timeout","60","clang",output,"-c","-o","tmp.o","-w"])
+    result = execute(["timeout","10","clang",output,"-c","-o","tmp.o","-w"])
     if(result.returncode != 0):
         print("\033[93mOutPut Error on \033[0m"+input)
         return 0
         
-    result = execute(["timeout","60","clang","tmp.o","lib/libsysy_mac.a"])
+    result = execute(["timeout","10","clang","tmp.o","lib/libsysy_mac.a"])
     if(result.returncode != 0):
         result = execute(["rm","-rf","tmp.o"])
         print("\033[93mLink Error on \033[0m"+input)
