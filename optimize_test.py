@@ -10,7 +10,7 @@ def execute_with_stdin_out(command):
     return os.system(command)%255
 
 def compile_ir_only(source, output, opt_level):
-    result = execute(["timeout","30","./bin/compiler","-llvm","-o",output,opt_level,source])
+    result = execute(["timeout","10","./bin/compiler","-llvm","-o",output,opt_level,source])
     if result.returncode != 0:
         print(f"\033[93mBaseline IR generation failed for \033[0m{source} \033[93m(opt {opt_level})\033[0m")
         return False
@@ -139,7 +139,7 @@ def add_returncode(file,ret):
 # 测试用例的返回值的不要为124或139，否则会导致测试程序误判
 
 def execute_ir(input,output,opt,stdin,stdout,testout):
-    result = execute(["timeout","30","./bin/compiler","-llvm","-o",output,opt,input])
+    result = execute(["timeout","10","./bin/compiler","-llvm","-o",output,opt,input])
     if(result.returncode != 0):
         print("\033[93mCompile Error on \033[0m"+input)
         return 0
