@@ -6,6 +6,7 @@
 #include <middleend/module/ir_instruction.h>
 #include <middleend/module/ir_operand.h>
 #include <functional>
+#include <deque>
 #include <queue>
 #include <set>
 #include <unordered_map>
@@ -366,11 +367,12 @@ namespace ME
                     }
                 }
 
-                for (auto it = block->insts.begin(); it != block->insts.end();)
+                std::deque<Instruction*> newInsts;
+                newInsts.resize(0);
+                for (Instruction* inst : block->insts)
                 {
-                    Instruction* inst   = *it;
-                    bool         erase  = false;
-                    Operator     opcode = inst->opcode;
+                    bool     erase  = false;
+                    Operator opcode = inst->opcode;
 
                     if (opcode == Operator::STORE)
                     {
@@ -386,7 +388,6 @@ namespace ME
                                 {
                                     pushValue(varIdx, store->val);
                                     delete inst;
-                                    it    = block->insts.erase(it);
                                     erase = true;
                                 }
                             }
@@ -406,15 +407,15 @@ namespace ME
                                 {
                                     replacements[load->res->getRegNum()] = valueStack[varIdx].back();
                                     delete inst;
-                                    it    = block->insts.erase(it);
                                     erase = true;
                                 }
                             }
                         }
                     }
 
-                    if (!erase) ++it;
+                    if (!erase) newInsts.push_back(inst);
                 }
+                block->insts.swap(newInsts);
 
                 if (blockId < static_cast<int>(cfg->G_id.size()))
                 {
@@ -463,17 +464,18 @@ namespace ME
             for (auto& [blockId, block] : function.blocks)
             {
                 (void)blockId;
-                for (auto it = block->insts.begin(); it != block->insts.end();)
+                std::deque<Instruction*> newInsts;
+                newInsts.resize(0);
+                for (Instruction* inst : block->insts)
                 {
-                    Instruction* inst = *it;
                     if (removable.count(inst))
                     {
                         delete inst;
-                        it = block->insts.erase(it);
                         continue;
                     }
-                    ++it;
+                    newInsts.push_back(inst);
                 }
+                block->insts.swap(newInsts);
             }
         }
     }  // namespace
