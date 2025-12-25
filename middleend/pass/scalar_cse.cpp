@@ -218,6 +218,23 @@ namespace
         return false;
     }
 
+    bool isImpureBuiltin(const std::string& name)
+    {
+        static const std::unordered_set<std::string> impure = {"getint", "getch", "getarray", "getfloat", "getfarray",
+            "putint", "putch", "putarray", "putfloat", "putfarray", "_sysy_starttime", "_sysy_stoptime",
+            "llvm.memset.p0.i32", "llvm.memcpy.p0.p0.i32"};
+        return impure.count(name) > 0;
+    }
+
+    bool isLikelyPureCall(const std::string& name)
+    {
+        if (isImpureBuiltin(name)) return false;
+        if (name.empty()) return false;
+        if (name.rfind("pure_", 0) == 0) return true;
+        return false;
+    }
+
+
     std::string operandKey(Operand* operand)
     {
         if (!operand) return "null";
@@ -313,12 +330,47 @@ namespace ME
             auto itBlock = cfg->id2block.find(blockId);
             if (itBlock == cfg->id2block.end()) return;
             Block* block = itBlock->second;
+            std::unordered_map<std::string, Operand*> loadEnv;
 
             for (auto it = block->insts.begin(); it != block->insts.end();)
             {
                 Instruction* inst = *it;
 
                 substituteOperands(inst, replacements);
+
+                if (inst->opcode == Operator::STORE)
+                {
+                    loadEnv.clear();
+                    ++it;
+                    continue;
+                }
+                if (inst->opcode == Operator::CALL)
+                {
+                    auto* call = static_cast<CallInst*>(inst);
+                    if (!call || !isLikelyPureCall(call->funcName)) loadEnv.clear();
+                    ++it;
+                    continue;
+                }
+                if (inst->opcode == Operator::LOAD)
+                {
+                    auto* load = static_cast<LoadInst*>(inst);
+                    std::string key = operandKey(load ? load->ptr : nullptr);
+                    if (!key.empty() && key != "null" && load && load->res && load->res->getType() == OperandType::REG)
+                    {
+                        auto found = loadEnv.find(key);
+                        if (found != loadEnv.end())
+                        {
+                            replacements[load->res->getRegNum()] = found->second;
+                            delete inst;
+                            it      = block->insts.erase(it);
+                            changed = true;
+                            continue;
+                        }
+                        loadEnv.emplace(key, load->res);
+                    }
+                    ++it;
+                    continue;
+                }
 
                 if (!isCSECandidate(inst))
                 {
