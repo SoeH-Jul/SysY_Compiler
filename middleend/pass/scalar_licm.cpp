@@ -321,12 +321,194 @@ namespace
         return impure.count(name) > 0;
     }
 
-    bool isLikelyPureCall(const std::string& name)
+    struct FunctionPuritySummary
+    {
+        bool                           readsGlobalOrUnknown{false};
+        bool                           writesGlobalOrArgOrUnknown{false};
+        bool                           callsImpureOrExternal{false};
+        std::unordered_set<std::string> callees;
+    };
+
+    std::unordered_map<size_t, Instruction*> collectRegDefs(Function& function)
+    {
+        std::unordered_map<size_t, Instruction*> regDef;
+        for (auto& [blockId, block] : function.blocks)
+        {
+            (void)blockId;
+            for (auto* inst : block->insts)
+            {
+                if (auto* def = getDefinedRegOperand(inst))
+                {
+                    if (def->getType() == OperandType::REG) regDef[def->getRegNum()] = inst;
+                }
+            }
+        }
+        return regDef;
+    }
+
+    std::unordered_set<size_t> collectPointerArgRegs(Function& function)
+    {
+        std::unordered_set<size_t> argRegs;
+        if (!function.funcDef) return argRegs;
+        for (auto& arg : function.funcDef->argRegs)
+        {
+            if (arg.first != DataType::PTR) continue;
+            if (!arg.second || arg.second->getType() != OperandType::REG) continue;
+            argRegs.insert(arg.second->getRegNum());
+        }
+        return argRegs;
+    }
+
+    enum class PurityBaseKind
+    {
+        Global,
+        Alloca,
+        Arg,
+        Unknown
+    };
+
+    PurityBaseKind getPointerBaseKindForPurity(Operand* ptr,
+        const std::unordered_map<size_t, Instruction*>& regDef, const std::unordered_set<size_t>& argRegs)
+    {
+        Operand* base = getPointerBase(ptr, regDef);
+        if (!base) return PurityBaseKind::Unknown;
+        if (base->getType() == OperandType::GLOBAL) return PurityBaseKind::Global;
+        if (base->getType() == OperandType::REG)
+        {
+            size_t reg = base->getRegNum();
+            if (argRegs.count(reg) > 0) return PurityBaseKind::Arg;
+            auto it = regDef.find(reg);
+            if (it != regDef.end() && it->second && it->second->opcode == Operator::ALLOCA)
+                return PurityBaseKind::Alloca;
+        }
+        return PurityBaseKind::Unknown;
+    }
+
+    FunctionPuritySummary analyzeFunctionPurity(Function& function,
+        const std::unordered_map<std::string, Function*>& funcMap)
+    {
+        FunctionPuritySummary summary;
+        auto regDef  = collectRegDefs(function);
+        auto argRegs = collectPointerArgRegs(function);
+
+        for (auto& [blockId, block] : function.blocks)
+        {
+            (void)blockId;
+            for (auto* inst : block->insts)
+            {
+                if (!inst) continue;
+                switch (inst->opcode)
+                {
+                    case Operator::LOAD:
+                    {
+                        auto* load = static_cast<LoadInst*>(inst);
+                        PurityBaseKind kind =
+                            getPointerBaseKindForPurity(load ? load->ptr : nullptr, regDef, argRegs);
+                        if (kind == PurityBaseKind::Global || kind == PurityBaseKind::Unknown)
+                            summary.readsGlobalOrUnknown = true;
+                        break;
+                    }
+                    case Operator::STORE:
+                    {
+                        auto* store = static_cast<StoreInst*>(inst);
+                        PurityBaseKind kind =
+                            getPointerBaseKindForPurity(store ? store->ptr : nullptr, regDef, argRegs);
+                        if (kind == PurityBaseKind::Global || kind == PurityBaseKind::Arg
+                            || kind == PurityBaseKind::Unknown)
+                            summary.writesGlobalOrArgOrUnknown = true;
+                        break;
+                    }
+                    case Operator::CALL:
+                    {
+                        auto* call = static_cast<CallInst*>(inst);
+                        if (!call || call->funcName.empty())
+                        {
+                            summary.callsImpureOrExternal = true;
+                            break;
+                        }
+                        if (isImpureBuiltin(call->funcName))
+                        {
+                            summary.callsImpureOrExternal = true;
+                            break;
+                        }
+                        if (funcMap.count(call->funcName) == 0)
+                        {
+                            summary.callsImpureOrExternal = true;
+                            break;
+                        }
+                        summary.callees.insert(call->funcName);
+                        break;
+                    }
+                    default:
+                        break;
+                }
+            }
+        }
+
+        return summary;
+    }
+
+    std::unordered_map<std::string, bool> buildPureFunctionMap(Module& module)
+    {
+        std::unordered_map<std::string, Function*> funcMap;
+        for (auto* function : module.functions)
+        {
+            if (!function || !function->funcDef) continue;
+            funcMap[function->funcDef->funcName] = function;
+        }
+
+        std::unordered_map<std::string, FunctionPuritySummary> summaries;
+        for (auto& [name, func] : funcMap)
+        {
+            summaries.emplace(name, analyzeFunctionPurity(*func, funcMap));
+        }
+
+        std::unordered_map<std::string, bool> pure;
+        for (auto& [name, func] : funcMap)
+        {
+            (void)func;
+            pure[name] = false;
+        }
+
+        bool changed = true;
+        while (changed)
+        {
+            changed = false;
+            for (auto& [name, summary] : summaries)
+            {
+                bool next = !(summary.readsGlobalOrUnknown || summary.writesGlobalOrArgOrUnknown
+                    || summary.callsImpureOrExternal);
+
+                if (next)
+                {
+                    for (const auto& callee : summary.callees)
+                    {
+                        auto it = pure.find(callee);
+                        if (it == pure.end() || !it->second)
+                        {
+                            next = false;
+                            break;
+                        }
+                    }
+                }
+
+                auto it = pure.find(name);
+                if (it == pure.end() || it->second != next)
+                {
+                    pure[name] = next;
+                    changed    = true;
+                }
+            }
+        }
+
+        return pure;
+    }
+
+    bool isLikelyPureCall(const std::string& name, const std::unordered_map<std::string, bool>& pureFuncs)
     {
         if (isImpureBuiltin(name)) return false;
-        if (name.empty()) return false;
-        if (name.rfind("pure_", 0) == 0) return true;
-        return false;
+        auto it = pureFuncs.find(name);
+        return it != pureFuncs.end() && it->second;
     }
 
     std::string operandKey(Operand* operand)
@@ -384,7 +566,7 @@ namespace
 
     bool hoistLoop(const LoopInfo& loop, Analysis::CFG* cfg, const std::vector<int>& immDom,
         std::unordered_map<size_t, Block*>& blocks, std::unordered_map<size_t, Instruction*>& regDef,
-        std::unordered_map<Instruction*, size_t>& instBlock)
+        std::unordered_map<Instruction*, size_t>& instBlock, const std::unordered_map<std::string, bool>& pureFuncs)
     {
         if (!loop.header || !loop.preheader) return false;
         std::unordered_set<Instruction*> invariant;
@@ -416,7 +598,7 @@ namespace
                 else if (inst->opcode == Operator::CALL)
                 {
                     auto* call = static_cast<CallInst*>(inst);
-                    if (!call || !isLikelyPureCall(call->funcName)) loopHasImpureCall = true;
+                    if (!call || !isLikelyPureCall(call->funcName, pureFuncs)) loopHasImpureCall = true;
                 }
             }
         }
@@ -516,7 +698,7 @@ namespace
                     {
                         auto* call = static_cast<CallInst*>(inst);
                         if (!call->res || call->retType == DataType::VOID) continue;
-                        if (!isLikelyPureCall(call->funcName)) continue;
+                        if (!isLikelyPureCall(call->funcName, pureFuncs)) continue;
                         if (loopHasImpureCall) continue;
                         if (loopHasUnknownStore) continue;
                         bool argsOk = true;
@@ -572,6 +754,7 @@ namespace ME
 {
     void ScalarLICMPass::runOnModule(Module& module)
     {
+        pureFuncMap_ = buildPureFunctionMap(module);
         for (auto* function : module.functions)
         {
             if (function) runOnFunction(*function);
@@ -633,7 +816,7 @@ namespace ME
         bool changed = false;
         for (auto& loop : loops)
         {
-            if (hoistLoop(loop, cfg, domInfo->getImmDom(), blocks, regDef, instBlock)) changed = true;
+            if (hoistLoop(loop, cfg, domInfo->getImmDom(), blocks, regDef, instBlock, pureFuncMap_)) changed = true;
         }
 
         if (changed) Analysis::AM.invalidate(function);

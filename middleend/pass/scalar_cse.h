@@ -2,6 +2,8 @@
 #define __MIDDLEEND_PASS_SCALAR_CSE_H__
 
 #include <interfaces/middleend/pass.h>
+#include <string>
+#include <unordered_map>
 
 namespace ME
 {
@@ -13,6 +15,9 @@ namespace ME
 
         void runOnModule(Module& module) override;
         void runOnFunction(Function& function) override;
+
+      private:
+        std::unordered_map<std::string, bool> pureFuncMap_;
     };
 }  // namespace ME
 
