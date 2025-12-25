@@ -52,8 +52,7 @@ namespace
         {
             Instruction* inst = *it;
             if (!inst) continue;
-            if (inst->opcode == Operator::ADD || inst->opcode == Operator::SUB || inst->opcode == Operator::MUL ||
-                inst->opcode == Operator::DIV || inst->opcode == Operator::MOD)
+            else if (inst->opcode == Operator::ADD || inst->opcode == Operator::MUL)
             {
                 auto* arithmetic = static_cast<ArithmeticInst*>(inst);
                 if (arithmetic->res != retInst->res) continue;
@@ -114,13 +113,16 @@ namespace ME
 
         Operand* accumulatorSlot   = nullptr;
         bool     accumulatorActive = false;
+        Operator accumulatorOp     = Operator::ADD;
 
-        auto ensureAccumulatorSlot = [&]() -> Operand* {
+        auto ensureAccumulatorSlot = [&](Operator op) -> Operand* {
             if (accumulatorSlot) return accumulatorSlot;
             if (function.funcDef->retType != DataType::I32) return nullptr;
+            accumulatorOp = op;
             Operand* slotPtr = getRegOperand(function.getNewRegId());
             auto*    alloca  = new AllocaInst(function.funcDef->retType, slotPtr);
-            auto*    init    = new StoreInst(function.funcDef->retType, getImmeI32Operand(0), slotPtr);
+            Operand* initVal = (op == Operator::MUL) ? getImmeI32Operand(1) : getImmeI32Operand(0);
+            auto*    init    = new StoreInst(function.funcDef->retType, initVal, slotPtr);
 
             auto termIt = entry->insts.end();
             if (termIt != entry->insts.begin())
@@ -162,7 +164,7 @@ namespace ME
 
             if (combineInst)
             {
-                if (combineInst->opcode != Operator::ADD) continue;
+                if (combineInst->opcode != Operator::ADD && combineInst->opcode != Operator::MUL) continue;
                 Operand* callRes = callInst->res;
                 if (!callRes) continue;
                 bool lhsIsCall = combineInst->lhs == callRes;
@@ -171,7 +173,7 @@ namespace ME
                 extraOperand = lhsIsCall ? combineInst->rhs : combineInst->lhs;
                 if (!extraOperand) continue;
 
-                if (!ensureAccumulatorSlot()) continue;
+                if (!ensureAccumulatorSlot(combineInst->opcode)) continue;
 
                 accumulatorActive = true;
                 updateAccumulator = true;
@@ -191,9 +193,9 @@ namespace ME
                 block->insertBack(loadAcc);
 
                 Operand* updatedAcc = getRegOperand(function.getNewRegId());
-                auto*    addAcc =
-                    new ArithmeticInst(Operator::ADD, function.funcDef->retType, accVal, extraOperand, updatedAcc);
-                block->insertBack(addAcc);
+                auto*    updateAcc =
+                    new ArithmeticInst(accumulatorOp, function.funcDef->retType, accVal, extraOperand, updatedAcc);
+                block->insertBack(updateAcc);
 
                 auto* storeAcc = new StoreInst(function.funcDef->retType, updatedAcc, accumulatorSlot);
                 block->insertBack(storeAcc);
@@ -242,9 +244,9 @@ namespace ME
                 if (retPos == blk->insts.end()) continue;
 
                 Operand* sumReg = getRegOperand(function.getNewRegId());
-                auto*    addInst =
-                    new ArithmeticInst(Operator::ADD, function.funcDef->retType, retInst->res, accVal, sumReg);
-                blk->insts.insert(retPos, addInst);
+                auto*    combineRetInst =
+                    new ArithmeticInst(accumulatorOp, function.funcDef->retType, retInst->res, accVal, sumReg);
+                blk->insts.insert(retPos, combineRetInst);
                 retInst->res = sumReg;
             }
         }
