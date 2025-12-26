@@ -12,6 +12,7 @@
 #include <middleend/pass/dead_code_elim.h>
 #include <middleend/pass/scalar_cse.h>
 #include <middleend/pass/scalar_licm.h>
+#include <middleend/pass/mem_call_fre_bb.h>
 #include <middleend/pass/aggressive_dce.h>
 #include <middleend/pass/tail_call_opt.h>
 
@@ -339,6 +340,9 @@ int main(int argc, char** argv)
             // Mem2reg: 提升 alloca 到寄存器，插入 phi 节点
             ME::Mem2RegPass mem2regPass;
             mem2regPass.runOnModule(m);
+
+            ME::MemCallFREBBPass memCallFREPass;
+            memCallFREPass.runOnModule(m);
 
             ME::ScalarCSEPass  csePass;
             csePass.runOnModule(m);

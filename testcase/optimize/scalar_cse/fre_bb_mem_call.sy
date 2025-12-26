@@ -1,0 +1,19 @@
+int g;
+
+int pure_id(int x)
+{
+    return x;
+}
+
+int main()
+{
+    g = 5;
+    int a = g;
+    int b = g;
+    int c = pure_id(7);
+    int d = pure_id(7);
+    int e = g;
+    putint(a + b + c + d + e);
+    putch(10);
+    return 0;
+}

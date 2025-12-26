@@ -205,8 +205,10 @@ namespace
         while (node != dom)
         {
             int parent = immDom[node];
-            if (parent == node || parent < 0 || static_cast<size_t>(parent) >= immDom.size()) return false;
-            node = static_cast<size_t>(parent);
+            if (parent < 0) return false;
+            size_t parentId = static_cast<size_t>(parent);
+            if (parentId == node || parentId >= immDom.size()) return false;
+            node = parentId;
         }
         return true;
     }
@@ -574,7 +576,6 @@ namespace
 
         std::unordered_set<std::string> loopStoreBases;
         bool loopHasImpureCall = false;
-        bool loopHasUnknownStore = false;
         for (size_t blockId : loop.blocks)
         {
             auto itBlk = blocks.find(blockId);
@@ -588,12 +589,7 @@ namespace
                     auto* store = static_cast<StoreInst*>(inst);
                     if (!store || !store->ptr) continue;
                     BaseInfo baseInfo = getPointerBaseInfo(store->ptr, regDef);
-                    if (baseInfo.kind == BaseKind::Unknown)
-                    {
-                        loopHasUnknownStore = true;
-                        continue;
-                    }
-                    loopStoreBases.insert(baseInfo.key);
+                    if (baseInfo.kind != BaseKind::Unknown) loopStoreBases.insert(baseInfo.key);
                 }
                 else if (inst->opcode == Operator::CALL)
                 {
@@ -691,7 +687,6 @@ namespace
                         auto* load = static_cast<LoadInst*>(inst);
                         BaseInfo baseInfo = getPointerBaseInfo(load->ptr, regDef);
                         if (baseInfo.kind == BaseKind::Unknown) continue;
-                        if (loopHasUnknownStore) continue;
                         if (loopStoreBases.count(baseInfo.key)) continue;
                     }
                     if (isCall)
@@ -700,7 +695,6 @@ namespace
                         if (!call->res || call->retType == DataType::VOID) continue;
                         if (!isLikelyPureCall(call->funcName, pureFuncs)) continue;
                         if (loopHasImpureCall) continue;
-                        if (loopHasUnknownStore) continue;
                         bool argsOk = true;
                         for (auto& arg : call->args)
                         {
@@ -719,19 +713,36 @@ namespace
 
         if (invariant.empty()) return false;
 
-        std::vector<Instruction*> ordered;
+        struct InstPos
+        {
+            Instruction* inst{nullptr};
+            size_t       blockId{0};
+            size_t       index{0};
+        };
+
+        std::vector<InstPos> ordered;
         for (size_t blockId : loop.blocks)
         {
             auto itBlk = blocks.find(blockId);
             if (itBlk == blocks.end()) continue;
             Block* block = itBlk->second;
+            size_t idx   = 0;
             for (auto* inst : block->insts)
-                if (invariant.count(inst)) ordered.push_back(inst);
+            {
+                if (invariant.count(inst)) ordered.push_back({inst, blockId, idx});
+                ++idx;
+            }
         }
 
-        for (auto* inst : ordered)
+        std::sort(ordered.begin(), ordered.end(), [](const InstPos& a, const InstPos& b) {
+            if (a.blockId != b.blockId) return a.blockId < b.blockId;
+            return a.index < b.index;
+        });
+
+        for (auto& item : ordered)
         {
-            size_t blockId = instBlock[inst];
+            Instruction* inst    = item.inst;
+            size_t       blockId = instBlock[inst];
             auto   itBlk   = blocks.find(blockId);
             if (itBlk == blocks.end()) continue;
             Block* block = itBlk->second;
@@ -763,32 +774,6 @@ namespace ME
 
     void ScalarLICMPass::runOnFunction(Function& function)
     {
-        bool hasFloatOps = false;
-        for (auto& [blockId, block] : function.blocks)
-        {
-            (void)blockId;
-            for (auto* inst : block->insts)
-            {
-                if (!inst) continue;
-                switch (inst->opcode)
-                {
-                    case Operator::FADD:
-                    case Operator::FSUB:
-                    case Operator::FMUL:
-                    case Operator::FDIV:
-                    case Operator::FCMP:
-                        hasFloatOps = true;
-                        break;
-                    default:
-                        break;
-                }
-                if (hasFloatOps) break;
-            }
-            if (hasFloatOps) break;
-        }
-
-        if (hasFloatOps) return;
-
         auto* cfg = Analysis::AM.get<Analysis::CFG>(function);
         if (!cfg) return;
         auto* domInfo = Analysis::AM.get<Analysis::DomInfo>(function);
@@ -797,6 +782,11 @@ namespace ME
         std::unordered_map<size_t, Block*> blocks;
         for (auto& [blockId, block] : function.blocks) blocks[blockId] = block;
         auto loops = collectLoops(cfg, domInfo->getImmDom(), blocks);
+        // 先处理内层循环：按循环包含的块数量升序排序
+        std::sort(loops.begin(), loops.end(), [](const LoopInfo& a, const LoopInfo& b) {
+            if (a.blocks.size() != b.blocks.size()) return a.blocks.size() < b.blocks.size();
+            return a.headerId < b.headerId;
+        });
         if (loops.empty()) return;
 
         std::unordered_map<size_t, Instruction*> regDef;

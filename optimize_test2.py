@@ -319,6 +319,18 @@ for input_name in input_folders:
                         else:
                             print("\033[91mOptimize Test Failed on \033[0m"+file+f" \033[91m(loads {opt_loads} >= {base_loads})\033[0m")
                         continue
+                    if name == "fre_bb_mem_call":
+                        base_loads = baseline_text.count("load i32, ptr @g")
+                        opt_loads = opt_text.count("load i32, ptr @g")
+                        base_calls = baseline_text.count("call i32 @pure_id")
+                        opt_calls = opt_text.count("call i32 @pure_id")
+                        if base_loads == 0 or base_calls == 0:
+                            print("\033[93mOptimize Test Warning on \033[0m"+file+" \033[93m(missing target ops in baseline)\033[0m")
+                        elif opt_loads < base_loads and opt_calls < base_calls:
+                            print("\033[92mOptimize Test Passed on \033[0m"+file+f" \033[92m(loads {opt_loads} < {base_loads}, calls {opt_calls} < {base_calls})\033[0m")
+                        else:
+                            print("\033[91mOptimize Test Failed on \033[0m"+file+f" \033[91m(loads {opt_loads}/{base_loads}, calls {opt_calls}/{base_calls})\033[0m")
+                        continue
                     base_dup_total, base_max = expression_duplicate_score(baseline_text)
                     opt_dup_total, opt_max = expression_duplicate_score(opt_text)
                     if base_dup_total == 0:
