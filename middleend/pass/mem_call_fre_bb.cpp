@@ -431,6 +431,8 @@ namespace
     {
         Operand*    res{nullptr};
         std::string baseKey;
+        BaseKind    baseKind{BaseKind::Unknown};
+        Operand*    ptrOperand{nullptr};  // 保存原始指针操作数用于后续别名检测
     };
 
     struct CallKey
@@ -484,6 +486,194 @@ namespace
             if (it != replacements.end()) operand = it->second;
         });
     }
+
+    // 别名分析结果枚举
+    enum class AliasResult
+    {
+        NoAlias,      // 指针绝对不别名
+        MayAlias,     // 指针可能别名（保守结果）
+        PartialAlias, // 指针可能部分别名
+        MustAlias     // 指针必然别名
+    };
+
+    // ModRef 分析结果枚举
+    enum class ModRefResult
+    {
+        NoModRef,  // 指令不读写该指针内存
+        Ref,       // 指令读取该指针内存
+        Mod,       // 指令写入该指针内存
+        ModRef     // 指令既读又写该指针内存
+    };
+
+    // AliasAnalysis 类：用于分析指针别名关系和内存操作
+    class AliasAnalysis
+    {
+      private:
+        const std::unordered_map<size_t, Instruction*>& regDef;
+
+        // 获取操作数的基地址信息
+        BaseInfo getOperandBase(Operand* op) const
+        {
+            if (!op) return BaseInfo{BaseKind::Unknown, nullptr, "null"};
+            if (op->getType() == OperandType::GLOBAL)
+            {
+                return BaseInfo{BaseKind::Global, op, operandKey(op)};
+            }
+            if (op->getType() == OperandType::REG)
+            {
+                return getPointerBaseInfo(op, regDef);
+            }
+            return BaseInfo{BaseKind::Unknown, op, operandKey(op)};
+        }
+
+      public:
+        AliasAnalysis(const std::unordered_map<size_t, Instruction*>& rd) : regDef(rd) {}
+
+        // 查询两个指针操作数是否别名
+        // 返回 NoAlias：绝对不别名
+        // 返回 MayAlias/MustAlias：可能别名或必然别名
+        AliasResult QueryAlias(Operand* op1, Operand* op2) const
+        {
+            if (!op1 || !op2) return AliasResult::NoAlias;
+
+            BaseInfo base1 = getOperandBase(op1);
+            BaseInfo base2 = getOperandBase(op2);
+
+            // 如果任一基址未知，保守假设可能别名
+            if (base1.kind == BaseKind::Unknown || base2.kind == BaseKind::Unknown)
+            {
+                return AliasResult::MayAlias;
+            }
+
+            // 不同类型的基址不别名（全局变量 vs 栈上的数组）
+            if (base1.kind != base2.kind)
+            {
+                return AliasResult::NoAlias;
+            }
+
+            // 相同基址（无论是 Global 还是 Alloca）可能别名
+            // SysY 中数组是主要的指针来源，相同基址即相同数组
+            if (base1.key == base2.key)
+            {
+                return AliasResult::MayAlias;  // 可能是同数组的不同位置
+            }
+
+            // 不同的基址，不别名
+            return AliasResult::NoAlias;
+        }
+
+        // 查询指令 I 对指针操作数 op 的读写影响
+        // 返回 NoModRef：指令不访问该指针内存
+        // 返回 Ref：指令仅读取
+        // 返回 Mod：指令仅写入
+        // 返回 ModRef：指令既读又写
+        ModRefResult QueryInstModRef(Instruction* inst, Operand* op) const
+        {
+            if (!inst || !op) return ModRefResult::NoModRef;
+
+            ModRefResult result = ModRefResult::NoModRef;
+
+            switch (inst->opcode)
+            {
+                case Operator::LOAD:
+                {
+                    // LOAD 读取 ptr 指向的内存
+                    auto* load = static_cast<LoadInst*>(inst);
+                    if (load && load->ptr)
+                    {
+                        AliasResult alias = QueryAlias(load->ptr, op);
+                        if (alias != AliasResult::NoAlias)
+                        {
+                            result = ModRefResult::Ref;
+                        }
+                    }
+                    break;
+                }
+                case Operator::STORE:
+                {
+                    // STORE 写入 ptr 指向的内存
+                    auto* store = static_cast<StoreInst*>(inst);
+                    if (store && store->ptr)
+                    {
+                        AliasResult alias = QueryAlias(store->ptr, op);
+                        if (alias != AliasResult::NoAlias)
+                        {
+                            result = ModRefResult::Mod;
+                        }
+                    }
+                    break;
+                }
+                case Operator::CALL:
+                {
+                    // CALL 的影响取决于参数中是否有指针别名
+                    auto* call = static_cast<CallInst*>(inst);
+                    if (!call) break;
+
+                        bool reads = false;
+
+                    for (auto& arg : call->args)
+                    {
+                        if (arg.first != DataType::PTR) continue;
+                        AliasResult alias = QueryAlias(arg.second, op);
+                        if (alias != AliasResult::NoAlias)
+                        {
+                            // 保守假设：纯函数对指针参数可能读取
+                            reads = true;
+                            // 非纯函数会在上层被全量清空，这里只处理纯函数
+                        }
+                    }
+
+                    if (reads) result = ModRefResult::Ref;
+                    break;
+                }
+                case Operator::GETELEMENTPTR:
+                {
+                    // GEP 不直接访问内存，仅计算地址
+                    break;
+                }
+                default:
+                {
+                    // 其他指令（算术、比较等）不访问通过指针的内存
+                    break;
+                }
+            }
+
+            return result;
+        }
+
+        // 辅助函数：判定指令是否可能写入某个基址
+        bool mayWriteToBase(Instruction* inst, const std::string& baseKey) const
+        {
+            if (!inst) return false;
+
+            switch (inst->opcode)
+            {
+                case Operator::STORE:
+                {
+                    auto* store = static_cast<StoreInst*>(inst);
+                    BaseInfo baseInfo = getOperandBase(store ? store->ptr : nullptr);
+                    return baseInfo.key == baseKey || baseInfo.kind == BaseKind::Unknown;
+                }
+                case Operator::CALL:
+                {
+                    // 对于纯函数的 CALL，需要检查参数中是否有该基址的指针
+                    auto* call = static_cast<CallInst*>(inst);
+                    if (!call) return false;
+                    for (auto& arg : call->args)
+                    {
+                        if (arg.first != DataType::PTR)
+                        {
+                            BaseInfo baseInfo = getOperandBase(arg.second);
+                            if (baseInfo.key == baseKey) return true;
+                        }
+                    }
+                    return false;
+                }
+                default:
+                    return false;
+            }
+        }
+    };
 }  // namespace
 
 namespace ME
@@ -506,6 +696,14 @@ namespace ME
         auto* domInfo = Analysis::AM.get<Analysis::DomInfo>(function);
         if (!domInfo) return;
 
+        // 基本块内完全冗余消除（FRE）的核心策略：
+        // 1. 遍历每个基本块，维护当前块内观察到的 LOAD 和 CALL
+        // 2. 当遇到相同的 LOAD（指针相同、基址一致）时，替换为之前的结果
+        // 3. 当遇到相同的纯 CALL（函数名和参数相同）时，替换为之前的结果
+        // 4. 当遇到 STORE 时，根据别名关系清理可能被影响的 LOAD 和 CALL 信息
+        // 5. 当遇到非纯 CALL 时，保守地清空所有 LOAD 和 CALL 环境
+        // 6. 利用支配树将状态向下传播，但仅在单一前驱的块处才传播状态
+
         bool                                 changed = false;
         std::unordered_map<size_t, Operand*> replacements;
         std::unordered_map<size_t, Instruction*> regDef;
@@ -520,6 +718,9 @@ namespace ME
                 }
             }
         }
+
+        // 构建别名分析器
+        AliasAnalysis aliasAnalysis(regDef);
 
         using LoadEnv = std::unordered_map<std::string, LoadInfo>;
         using CallEnv = std::unordered_map<CallKey, CallInfo, CallKeyHash>;
@@ -539,29 +740,55 @@ namespace ME
                 if (inst->opcode == Operator::STORE)
                 {
                     auto* store = static_cast<StoreInst*>(inst);
-                    BaseInfo baseInfo = getPointerBaseInfo(store ? store->ptr : nullptr, regDef);
-                    if (baseInfo.kind == BaseKind::Unknown)
+                    if (!store || !store->ptr) 
                     {
-                        loadEnv.clear();
-                        callEnv.clear();
+                        ++it;
+                        continue;
                     }
-                    else
+
+                    // 使用别名分析清理受 STORE 影响的 LOAD 和 CALL
+                    for (auto loadIt = loadEnv.begin(); loadIt != loadEnv.end();)
                     {
-                        for (auto loadIt = loadEnv.begin(); loadIt != loadEnv.end();)
+                        // 检查 STORE 是否可能影响该 LOAD
+                        AliasResult alias = aliasAnalysis.QueryAlias(store->ptr, loadIt->second.ptrOperand);
+                        if (alias != AliasResult::NoAlias)
                         {
-                            if (loadIt->second.baseKey == baseInfo.key) loadIt = loadEnv.erase(loadIt);
-                            else ++loadIt;
+                            // STORE 可能写入该 LOAD 读取的内存，必须清理
+                            loadIt = loadEnv.erase(loadIt);
                         }
-                        for (auto callIt = callEnv.begin(); callIt != callEnv.end();)
+                        else
                         {
-                            if (callIt->second.hasUnknownBase || callIt->second.ptrBases.count(baseInfo.key))
+                            ++loadIt;
+                        }
+                    }
+
+                    for (auto callIt = callEnv.begin(); callIt != callEnv.end();)
+                    {
+                        bool shouldErase = callIt->second.hasUnknownBase;
+                        
+                        if (!shouldErase)
+                        {
+                            // 检查 STORE 是否可能影响该 CALL 的参数
+                            for (const auto& ptrBase : callIt->second.ptrBases)
                             {
-                                callIt = callEnv.erase(callIt);
+                                // ptrBase 是基址的 key，需要重新构造 BaseInfo 来判定
+                                BaseInfo storeBase{BaseKind::Unknown, nullptr, ptrBase};
+                                BaseInfo callBase{BaseKind::Unknown, nullptr, ptrBase};
+                                if (storeBase.key == callBase.key)
+                                {
+                                    shouldErase = true;
+                                    break;
+                                }
                             }
-                            else
-                            {
-                                ++callIt;
-                            }
+                        }
+                        
+                        if (shouldErase)
+                        {
+                            callIt = callEnv.erase(callIt);
+                        }
+                        else
+                        {
+                            ++callIt;
                         }
                     }
                     ++it;
@@ -573,6 +800,8 @@ namespace ME
                     auto* call = static_cast<CallInst*>(inst);
                     if (!call || !isLikelyPureCall(call->funcName, pureFuncMap_))
                     {
+                        // 遇到非纯函数调用，清除所有之前的 LOAD/CALL 信息
+                        // 因为该调用可能有副作用影响内存或全局状态
                         loadEnv.clear();
                         callEnv.clear();
                         ++it;
@@ -581,6 +810,7 @@ namespace ME
 
                     if (!call->res || call->retType == DataType::VOID)
                     {
+                        // 返回值为 void，无法用来替换其他指令，跳过
                         ++it;
                         continue;
                     }
@@ -589,6 +819,8 @@ namespace ME
                     auto foundCall = callEnv.find(key);
                     if (foundCall != callEnv.end())
                     {
+                        // 找到相同签名的之前 CALL，可以消除冗余
+                        // 注意：这里假设相同的函数签名和参数不会引起额外的副作用
                         replacements[call->res->getRegNum()] = foundCall->second.res;
                         delete inst;
                         it      = block->insts.erase(it);
@@ -596,6 +828,7 @@ namespace ME
                         continue;
                     }
 
+                    // 建立当前 CALL 的别名信息
                     CallInfo info;
                     info.res = call->res;
                     for (auto& arg : call->args)
@@ -604,10 +837,13 @@ namespace ME
                         BaseInfo baseInfo = getPointerBaseInfo(arg.second, regDef);
                         if (baseInfo.kind == BaseKind::Unknown)
                         {
+                            // 参数中有未知基址的指针，该 CALL 可能访问任意内存
                             info.hasUnknownBase = true;
-                            continue;
                         }
-                        info.ptrBases.insert(baseInfo.key);
+                        else
+                        {
+                            info.ptrBases.insert(baseInfo.key);
+                        }
                     }
                     callEnv.emplace(std::move(key), std::move(info));
                     ++it;
@@ -617,24 +853,52 @@ namespace ME
                 if (inst->opcode == Operator::LOAD)
                 {
                     auto* load = static_cast<LoadInst*>(inst);
-                    std::string ptrKey = operandKey(load ? load->ptr : nullptr);
-                    if (!ptrKey.empty() && ptrKey != "null" && load && load->res
-                        && load->res->getType() == OperandType::REG)
+                    if (!load || !load->res || load->res->getType() != OperandType::REG)
                     {
-                        auto found = loadEnv.find(ptrKey);
-                        if (found != loadEnv.end())
+                        ++it;
+                        continue;
+                    }
+
+                    if (!load->ptr)
+                    {
+                        ++it;
+                        continue;
+                    }
+                    
+                    std::string ptrKey = operandKey(load->ptr);
+                    if (ptrKey.empty() || ptrKey == "null")
+                    {
+                        ++it;
+                        continue;
+                    }
+
+                    auto found = loadEnv.find(ptrKey);
+                    if (found != loadEnv.end())
+                    {
+                        // 找到相同指针的之前 LOAD
+                        // 使用别名分析精确验证是否可以安全替换
+                        AliasResult alias = aliasAnalysis.QueryAlias(load->ptr, found->second.ptrOperand);
+                        
+                        if (alias == AliasResult::NoAlias)
                         {
-                            replacements[load->res->getRegNum()] = found->second.res;
-                            delete inst;
-                            it      = block->insts.erase(it);
-                            changed = true;
+                            // 指针绝对不别名，无法替换
+                            ++it;
                             continue;
                         }
-                        BaseInfo baseInfo = getPointerBaseInfo(load->ptr, regDef);
-                        if (baseInfo.kind != BaseKind::Unknown)
-                        {
-                            loadEnv.emplace(ptrKey, LoadInfo{load->res, baseInfo.key});
-                        }
+
+                        // 指针别名，可以消除冗余
+                        replacements[load->res->getRegNum()] = found->second.res;
+                        delete inst;
+                        it      = block->insts.erase(it);
+                        changed = true;
+                        continue;
+                    }
+
+                    // 将该 LOAD 记录到环境中供后续使用
+                    BaseInfo baseInfo = getPointerBaseInfo(load->ptr, regDef);
+                    if (baseInfo.kind != BaseKind::Unknown)
+                    {
+                        loadEnv.emplace(ptrKey, LoadInfo{load->res, baseInfo.key, baseInfo.kind, load->ptr});
                     }
                     ++it;
                     continue;
@@ -647,6 +911,8 @@ namespace ME
             {
                 for (int child : domTree[blockId])
                 {
+                    // 保守策略：仅当子块只有一个前驱（即当前块）时，才传播 LOAD 和 CALL 环境
+                    // 这避免了在多前驱块处基于错误的假设进行替换
                     bool canPropagate = false;
                     if (child >= 0 && static_cast<size_t>(child) < cfg->invG_id.size())
                     {

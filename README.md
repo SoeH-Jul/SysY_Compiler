@@ -100,7 +100,7 @@ python3 test.py --group [Basic|Advanced] --stage [llvm|riscv|arm] --opt [0|1|2]
    sh testcases.sh
 ```python3 test.py --group Basic --stage llvm --opt 0```
 ```python3 test.py --group Advanced --stage llvm --opt 0```
-
+```python3 optimize_test.py```
 
 ## Lab1. 词法分析
 
