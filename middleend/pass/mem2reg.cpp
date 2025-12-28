@@ -457,7 +457,13 @@ namespace ME
         {
             std::unordered_set<Instruction*> removable;
             for (auto& var : vars)
+            {
+                // 正常可推广的 alloca
                 if (var.promotable && var.allocaInst) removable.insert(var.allocaInst);
+
+                // 额外处理：完全未被 load/store 使用的 alloca 也可以直接删除
+                if (!var.hasStore && !var.hasLoad && var.allocaInst) removable.insert(var.allocaInst);
+            }
 
             if (removable.empty()) return;
 
