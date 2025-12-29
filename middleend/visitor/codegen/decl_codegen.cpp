@@ -191,6 +191,8 @@ namespace ME
                 name2reg.addSymbol(entry, ptrReg);
                 reg2attr[ptrReg] = attr;
 
+                bool initialized = false;
+
                 // 处理初始化
                 if (declarator->init)
                 {
@@ -219,6 +221,7 @@ namespace ME
                                 }
                                 StoreInst* storeInst = createStoreInst(varType, initVal, getRegOperand(ptrReg));
                                 insert(storeInst);
+                                initialized = true;
                             }
                             else
                             {
@@ -248,6 +251,7 @@ namespace ME
                                     
                                     StoreInst* storeInst = createStoreInst(varType, resultReg, getRegOperand(ptrReg));
                                     insert(storeInst);
+                                    initialized = true;
                                 }
                                 else
                                 {
@@ -262,6 +266,7 @@ namespace ME
                         // 数组初始化列表：先整体清零，再按行优先顺序写入显式初始化项
                         if (initList->init_list)
                         {
+                            initialized = true;
                             std::vector<int> dims;
                             if (lval->indices)
                             {
@@ -390,6 +395,34 @@ namespace ME
                             int flatIndex = 0;
                             processInitList(initList, 0, flatIndex);
                         }
+                    }
+                }
+                if (!initialized && lval->indices && !lval->indices->empty())
+                {
+                    // 未显式初始化的局部数组按语言约定默认清零
+                    std::vector<int> dims;
+                    for (auto* idxExpr : *(lval->indices))
+                    {
+                        if (idxExpr && idxExpr->attr.val.isConstexpr)
+                        {
+                            dims.push_back(idxExpr->attr.val.value.getInt());
+                        }
+                    }
+
+                    int totalElements = 1;
+                    for (int dim : dims) totalElements *= dim;
+
+                    if (totalElements > 0)
+                    {
+                        int elementSize = (varType == DataType::F32) ? 4 : 4;
+                        int totalBytes  = totalElements * elementSize;
+
+                        CallInst::argList args;
+                        args.push_back({DataType::PTR, getRegOperand(ptrReg)});
+                        args.push_back({DataType::I8, getImmeI32Operand(0)});
+                        args.push_back({DataType::I32, getImmeI32Operand(totalBytes)});
+                        args.push_back({DataType::I1, getImmeI32Operand(0)});
+                        insert(createCallInst(DataType::VOID, "llvm.memset.p0.i32", args));
                     }
                 }
                 // 如果没有初始化，alloca已经分配了空间，LLVM会自动零初始化

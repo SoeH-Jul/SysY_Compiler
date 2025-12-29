@@ -2,8 +2,6 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <sys/time.h>
-
-
 /* Input & output functions */
 int getint()
 {

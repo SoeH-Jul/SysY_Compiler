@@ -101,6 +101,7 @@ python3 test.py --group [Basic|Advanced] --stage [llvm|riscv|arm] --opt [0|1|2]
 ```python3 test.py --group Basic --stage llvm --opt 0```
 ```python3 test.py --group Advanced --stage llvm --opt 0```
 ```python3 optimize_test.py```
+```./bin/compiler -O1 -llvm -o out.ll testcase/optimize/adce/adce1.sy```
 
 ## Lab1. 词法分析
 

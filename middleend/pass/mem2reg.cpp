@@ -17,6 +17,7 @@ namespace ME
 {
     namespace
     {
+        // mem2reg 针对每个 alloca 的状态记录
         struct VarInfo
         {
             AllocaInst*   allocaInst = nullptr;
@@ -24,14 +25,15 @@ namespace ME
             DataType      type       = DataType::UNK;
             Block*        parentBlk  = nullptr;
             size_t        parentId   = 0;
-            bool          promotable = true;
-            bool          hasStore   = false;
-            bool          hasLoad    = false;
-            std::set<int> defBlocks;
+            bool          promotable = true;   // 指针未被当作普通值使用则可提升
+            bool          hasStore   = false;  // 是否有写入
+            bool          hasLoad    = false;   // 是否有读取
+            std::set<int> defBlocks;           // 发生 store 的基本块集合
         };
 
         using ReplacementMap = std::unordered_map<size_t, Operand*>;
 
+        // 未定义路径进入 phi 时，用类型对应的零值补齐
         Operand* getDefaultValue(DataType type)
         {
             switch (type)
@@ -49,6 +51,7 @@ namespace ME
             }
         }
 
+        // 扫描每个块的终结指令，构建前驱列表
         std::unordered_map<int, std::vector<size_t>> buildPredMap(Function& function)
         {
             std::unordered_map<int, std::vector<size_t>> preds;
@@ -57,6 +60,7 @@ namespace ME
             {
                 if (!block || block->insts.empty()) continue;
 
+                // 末尾指令应为 terminator，根据跳转目标写入 preds
                 Instruction* terminator = block->insts.back();
                 switch (terminator->opcode)
                 {
@@ -93,6 +97,7 @@ namespace ME
             return preds;
         }
 
+        // 对缺失的 phi 入参进行补全，保证每条前驱边都有值
         void ensurePhiIncoming(Function& function, std::vector<VarInfo>& vars,
             std::unordered_map<int, std::unordered_map<size_t, PhiInst*>>& blockPhi)
         {
@@ -109,7 +114,7 @@ namespace ME
                     if (!vars[varIdx].promotable) continue;
                     for (size_t predId : preds)
                     {
-                        Operand* label = getLabelOperand(predId);
+                        Operand* label = getLabelOperand(predId);  // 前驱边标识
                         if (phi->incomingVals.count(label)) continue;
                         phi->addIncoming(getDefaultValue(vars[varIdx].type), label);
                     }
@@ -117,6 +122,7 @@ namespace ME
             }
         }
 
+        // phi 必须在块首，且放在已有 phi 之后
         void insertPhiAtBlockBegin(Block& block, PhiInst* phi)
         {
             auto insertPos = block.insts.begin();
@@ -124,6 +130,7 @@ namespace ME
             block.insts.insert(insertPos, phi);
         }
 
+        // 遍历指令中“使用到的操作数”（不包含定义结果）
         template <typename Callback>
         void forEachOperandUse(Instruction* inst, Callback&& cb)
         {
@@ -138,6 +145,7 @@ namespace ME
                 case Operator::STORE:
                 {
                     auto* store = static_cast<StoreInst*>(inst);
+                    // store 使用 value 和 ptr
                     cb(store->val);
                     cb(store->ptr);
                     break;
@@ -185,6 +193,7 @@ namespace ME
                 case Operator::CALL:
                 {
                     auto* call = static_cast<CallInst*>(inst);
+                    // 参数均为 use
                     for (auto& arg : call->args) cb(arg.second);
                     break;
                 }
@@ -230,6 +239,7 @@ namespace ME
             }
         }
 
+        // 使用替换表重写所有指令操作数（把 load 出来的临时寄存器替换为 SSA 值）
         void applyReplacements(Function& function, const ReplacementMap& replacements)
         {
             if (replacements.empty()) return;
@@ -243,6 +253,7 @@ namespace ME
                     size_t reg = current->getRegNum();
                     auto   it  = replacements.find(reg);
                     if (it == replacements.end()) break;
+                    // 防止替换链出现环
                     if (!visited.insert(reg).second) break;
                     current = it->second;
                 }
@@ -262,6 +273,7 @@ namespace ME
             }
         }
 
+        // 收集可提升的 alloca（仅标量；数组/复杂对象不处理）
         std::vector<VarInfo> collectCandidates(Function& function, std::unordered_map<size_t, size_t>& ptr2var)
         {
             std::vector<VarInfo> vars;
@@ -273,7 +285,7 @@ namespace ME
                     if (inst->opcode != Operator::ALLOCA) continue;
 
                     auto* allocaInst = static_cast<AllocaInst*>(inst);
-                    if (!allocaInst->dims.empty()) continue;
+                    if (!allocaInst->dims.empty()) continue;  // 跳过数组
                     if (!allocaInst->res || allocaInst->res->getType() != OperandType::REG) continue;
 
                     VarInfo info;
@@ -290,6 +302,7 @@ namespace ME
             return vars;
         }
 
+        // 根据支配边界插入 phi：从定义块扩散到 frontier
         void insertPhiNodes(Function& function, Analysis::CFG* cfg, Analysis::DomInfo* domInfo,
             std::vector<VarInfo>& vars, std::unordered_map<int, std::unordered_map<size_t, PhiInst*>>& blockPhi)
         {
@@ -298,7 +311,7 @@ namespace ME
             for (size_t idx = 0; idx < vars.size(); ++idx)
             {
                 auto& var = vars[idx];
-                if (!var.promotable || !var.hasLoad) continue;
+                if (!var.promotable || !var.hasLoad) continue;  // 没有读则不需要 phi
                 if (var.defBlocks.empty()) continue;
 
                 std::queue<int> worklist;
@@ -327,6 +340,7 @@ namespace ME
                         insertPhiAtBlockBegin(*cfg->id2block[frontierBlock], phi);
                         blockPhi[frontierBlock][idx] = phi;
 
+                        // 如果 frontier 不是定义块，也要继续向外传播
                         if (!var.defBlocks.count(frontierBlock))
                         {
                             var.defBlocks.insert(frontierBlock);
@@ -337,6 +351,7 @@ namespace ME
             }
         }
 
+        // 沿支配树进行 SSA 重命名，用 valueStack 维护“当前值”
         void renameVariables(Function& function, Analysis::CFG* cfg, Analysis::DomInfo* domInfo,
             std::vector<VarInfo>& vars, const std::unordered_map<size_t, size_t>& ptr2var,
             std::unordered_map<int, std::unordered_map<size_t, PhiInst*>>& blockPhi, ReplacementMap& replacements)
@@ -363,6 +378,7 @@ namespace ME
                     for (auto& [varIdx, phiInst] : phiIt->second)
                     {
                         if (!vars[varIdx].promotable) continue;
+                        // phi 结果作为该变量在本块的最新定义
                         pushValue(varIdx, phiInst->res);
                     }
                 }
@@ -386,6 +402,7 @@ namespace ME
                                 size_t varIdx = varIt->second;
                                 if (vars[varIdx].promotable)
                                 {
+                                    // store 变为“更新当前值”，不再保留内存指令
                                     pushValue(varIdx, store->val);
                                     delete inst;
                                     erase = true;
@@ -405,6 +422,7 @@ namespace ME
                                 size_t varIdx = varIt->second;
                                 if (vars[varIdx].promotable && !valueStack[varIdx].empty())
                                 {
+                                    // load 直接替换为当前 SSA 值
                                     replacements[load->res->getRegNum()] = valueStack[varIdx].back();
                                     delete inst;
                                     erase = true;
@@ -433,6 +451,7 @@ namespace ME
                                 incoming = getDefaultValue(vars[varIdx].type);
                             else
                                 incoming = valueStack[varIdx].back();
+                            // 为后继块的 phi 添加来自当前块的实参
                             phi->addIncoming(incoming, label);
                         }
                     }
@@ -440,6 +459,7 @@ namespace ME
 
                 if (blockId < static_cast<int>(domTree.size()))
                 {
+                    // 先处理支配者，再处理被支配者
                     for (int child : domTree[blockId]) renameBlock(child);
                 }
 
@@ -453,6 +473,7 @@ namespace ME
             renameBlock(0);
         }
 
+        // 删除已被提升或完全未使用的 alloca
         void removeAllocas(Function& function, const std::vector<VarInfo>& vars)
         {
             std::unordered_set<Instruction*> removable;
@@ -494,6 +515,7 @@ namespace ME
 
     void Mem2RegPass::runOnFunction(Function& function) { promote(function); }
 
+    // 主流程：收集候选变量 → 标注 def/use → 插入 phi → 重命名 → 替换 → 清理
     void Mem2RegPass::promote(Function& function)
     {
         std::unordered_map<size_t, size_t> ptr2var;
@@ -536,6 +558,7 @@ namespace ME
                     auto it = ptr2var.find(operand->getRegNum());
                     if (it == ptr2var.end()) return;
                     if (opcode == Operator::LOAD || opcode == Operator::STORE) return;
+                    // 指针被当作普通值使用，破坏 mem2reg 前提
                     vars[it->second].promotable = false;
                 });
             }
@@ -544,6 +567,7 @@ namespace ME
         bool hasPromotable = false;
         for (auto& var : vars)
         {
+            // 没有 store 的变量无法形成 SSA 定义
             var.promotable = var.promotable && var.hasStore;
             if (var.promotable) hasPromotable = true;
         }
