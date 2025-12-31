@@ -45,23 +45,36 @@ namespace BE::RA
         struct Interval
         {
             BE::Register         vreg;
-            int                  start       = std::numeric_limits<int>::max();
-            int                  end         = -1;
+            std::vector<std::pair<int, int>> segments; // 改为多个区间段
             bool                 crossesCall = false;
 
             void include(int pos)
             {
-                if (pos < start) start = pos;
-                if (pos + 1 > end) end = pos + 1;
+                // 如果没有区间段或者当前位置不在最后一个区间段内，则创建一个新区间段
+                if (segments.empty() || pos < segments.back().first - 1 || pos >= segments.back().second)
+                {
+                    segments.emplace_back(pos, pos + 1);
+                }
+                else
+                {
+                    // 扩展最后一个区间段
+                    if (pos < segments.back().first) segments.back().first = pos;
+                    if (pos + 1 > segments.back().second) segments.back().second = pos + 1;
+                }
             }
+
+            // 获取区间的起始位置
+            int getStart() const { return segments.empty() ? std::numeric_limits<int>::max() : segments.front().first; }
+            
+            // 获取区间的结束位置
+            int getEnd() const { return segments.empty() ? -1 : segments.back().second; }
         };
 
         struct IntervalOrder
         {
             bool operator()(const Interval* a, const Interval* b) const
             {
-                if (a->start != b->start) return a->start < b->start;
-                return a->end < b->end;
+                return a->getStart() < b->getStart();
             }
         };
     }  // namespace
@@ -212,15 +225,22 @@ namespace BE::RA
             std::vector<Interval*> list;
             for (auto& [reg, interval] : table)
             {
-                if (interval.start == std::numeric_limits<int>::max()) interval.start = 0;
-                if (interval.end < interval.start) interval.end = interval.start + 1;
+                if (interval.getStart() == std::numeric_limits<int>::max())
+                {
+                    // 如果没有区间段，添加一个默认的[0, 1)区间段
+                    interval.segments.emplace_back(0, 1);
+                }
                 for (int cp : callPoints)
                 {
-                    if (cp >= interval.start && cp < interval.end)
+                    for (auto& [start, end] : interval.segments)
                     {
-                        interval.crossesCall = true;
-                        break;
+                        if (cp >= start && cp < end)
+                        {
+                            interval.crossesCall = true;
+                            break;
+                        }
                     }
+                    if (interval.crossesCall) break;
                 }
                 list.push_back(&interval);
             }
@@ -258,7 +278,7 @@ namespace BE::RA
         std::map<BE::Register, int> vregPhys;
         std::map<BE::Register, int> vregSpill;
 
-        auto linearScan = [&](const std::vector<Interval*>& intervals, std::vector<int>& regPool,
+        auto linearScan = [&](std::vector<Interval*>& intervals, std::vector<int>& regPool, 
                                  const std::set<int>& calleeSet, bool isFloat) {
             std::vector<std::pair<Interval*, int>> active;
             std::set<int>                          used;
@@ -266,7 +286,7 @@ namespace BE::RA
             auto expireOld = [&](int position) {
                 active.erase(std::remove_if(active.begin(), active.end(),
                                    [&](const auto& entry) {
-                                       if (entry.first->end <= position)
+                                       if (entry.first->getEnd() <= position)
                                        {
                                            used.erase(entry.second);
                                            return true;
@@ -297,9 +317,12 @@ namespace BE::RA
                 return -1;
             };
 
-            for (auto* interval : intervals)
+            // 使用索引遍历，而不是范围for循环，以避免迭代器失效
+            size_t i = 0;
+            while (i < intervals.size())
             {
-                expireOld(interval->start);
+                auto* interval = intervals[i];
+                expireOld(interval->getStart());
                 int phys = choosePhys(interval);
                 if (phys == -1)
                 {
@@ -307,29 +330,104 @@ namespace BE::RA
                     {
                         int slot = func.frameInfo.createSpillSlot(8);
                         vregSpill[interval->vreg] = slot;
+                        i++;
                         continue;
                     }
-                    auto spill = active.back();
-                    if (spill.first->end > interval->end)
+                    
+                    // 找到结束点最远的区间
+                    auto spillIt = active.end() - 1;
+                    auto spillInterval = spillIt->first;
+                    int spillPhys = spillIt->second;
+                    
+                    // 检查溢出区间是否与当前区间重叠
+                    bool overlaps = false;
+                    for (auto& [currentStart, currentEnd] : interval->segments)
                     {
-                        vregSpill[spill.first->vreg] = func.frameInfo.createSpillSlot(8);
-                        vregPhys[interval->vreg]     = spill.second;
-                        used.insert(spill.second);
-                        active.back()       = {interval, spill.second};
-                        std::sort(active.begin(), active.end(), [](auto& a, auto& b) { return a.first->end < b.first->end; });
-                        vregPhys.erase(spill.first->vreg);
+                        for (auto& [spillStart, spillEnd] : spillInterval->segments)
+                        {
+                            if (currentStart < spillEnd && currentEnd > spillStart)
+                            {
+                                overlaps = true;
+                                break;
+                            }
+                        }
+                        if (overlaps) break;
+                    }
+                    
+                    if (overlaps && spillInterval->getEnd() > interval->getEnd())
+                    {
+                        // 执行split操作
+                        // 在当前区间的起始位置分割溢出区间
+                        int splitPos = interval->getStart();
+                        
+                        // 创建一个新的区间用于存储分割后的后半部分
+                        Interval* newInterval = new Interval(*spillInterval);
+                        newInterval->segments.clear();
+                        
+                        // 将溢出区间的区间段分割
+                        auto it = spillInterval->segments.begin();
+                        while (it != spillInterval->segments.end())
+                        {
+                            if (it->first < splitPos && it->second > splitPos)
+                            {
+                                // 分割这个区间段
+                                int oldEnd = it->second;
+                                it->second = splitPos;
+                                // 将分割后的后半部分添加到新区间
+                                newInterval->segments.emplace_back(splitPos, oldEnd);
+                                ++it;
+                            }
+                            else if (it->first >= splitPos)
+                            {
+                                // 将整个区间段移动到新区间
+                                newInterval->segments.push_back(*it);
+                                it = spillInterval->segments.erase(it);
+                            }
+                            else
+                            {
+                                ++it;
+                            }
+                        }
+                        
+                        // 如果溢出区间没有区间段了，从active中移除
+                        if (spillInterval->segments.empty())
+                        {
+                            active.erase(spillIt);
+                            used.erase(spillPhys);
+                        }
+                        else
+                        {
+                            // 重新排序active列表
+                            std::sort(active.begin(), active.end(), 
+                                      [](auto& a, auto& b) { return a.first->getEnd() < b.first->getEnd(); });
+                        }
+                        
+                        // 分配物理寄存器给当前区间
+                        vregPhys[interval->vreg] = spillPhys;
+                        used.insert(spillPhys);
+                        active.emplace_back(interval, spillPhys);
+                        std::sort(active.begin(), active.end(), 
+                                  [](auto& a, auto& b) { return a.first->getEnd() < b.first->getEnd(); });
+                        
+                        // 将分割后的新区间添加到intervals列表末尾
+                        intervals.push_back(newInterval);
+                        i++;
                     }
                     else
                     {
+                        // 无法分割或没有溢出区间，当前区间溢出
                         vregSpill[interval->vreg] = func.frameInfo.createSpillSlot(8);
+                        i++;
                     }
                 }
                 else
                 {
+                    // 分配物理寄存器
                     vregPhys[interval->vreg] = phys;
                     used.insert(phys);
                     active.emplace_back(interval, phys);
-                    std::sort(active.begin(), active.end(), [](auto& a, auto& b) { return a.first->end < b.first->end; });
+                    std::sort(active.begin(), active.end(), [](auto& a, auto& b) { return a.first->getEnd() < b.first->getEnd(); });
+                    i++;
                 }
             }
         };
@@ -362,35 +460,39 @@ namespace BE::RA
         for (auto& [bid, block] : func.blocks)
         {
             if (!block) continue;
-            for (auto it = block->insts.begin(); it != block->insts.end(); ++it)
+            for (size_t idx = 0; idx < block->insts.size(); ++idx)
             {
+                auto* inst = block->insts[idx];
                 std::vector<BE::Register> uses, defs;
-                BE::Targeting::g_adapter->enumUses(*it, uses);
-                BE::Targeting::g_adapter->enumDefs(*it, defs);
+                BE::Targeting::g_adapter->enumUses(inst, uses);
+                BE::Targeting::g_adapter->enumDefs(inst, defs);
 
                 for (auto& u : uses)
                 {
                     if (!u.isVreg) continue;
                     if (auto phys = getPhysReg(u))
-                        BE::Targeting::g_adapter->replaceUse(*it, u, *phys);
+                        BE::Targeting::g_adapter->replaceUse(inst, u, *phys);
                     else
                     {
                         int   fi     = getSpillSlot(u);
                         auto  scratch = getScratch(u);
                         if (fi >= 0 && scratch.rId != regInfo.zeroRegId())
                         {
+                            auto it = block->insts.begin() + static_cast<std::deque<BE::MInstruction*>::difference_type>(idx);
                             BE::Targeting::g_adapter->insertReloadBefore(block, it, scratch, fi);
-                            BE::Targeting::g_adapter->replaceUse(*it, u, scratch);
+                            BE::Targeting::g_adapter->replaceUse(inst, u, scratch);
+                            ++idx;
                         }
                     }
                 }
 
+                size_t insertedAfter = 0;
                 for (auto& d : defs)
                 {
                     if (!d.isVreg) continue;
                     if (auto phys = getPhysReg(d))
                     {
-                        BE::Targeting::g_adapter->replaceDef(*it, d, *phys);
+                        BE::Targeting::g_adapter->replaceDef(inst, d, *phys);
                     }
                     else
                     {
@@ -398,11 +500,16 @@ namespace BE::RA
                         auto  scratch = getScratch(d);
                         if (fi >= 0 && scratch.rId != regInfo.zeroRegId())
                         {
-                            BE::Targeting::g_adapter->replaceDef(*it, d, scratch);
+                            BE::Targeting::g_adapter->replaceDef(inst, d, scratch);
+                            auto it = block->insts.begin() + static_cast<std::deque<BE::MInstruction*>::difference_type>(idx);
                             BE::Targeting::g_adapter->insertSpillAfter(block, it, scratch, fi);
+                            ++insertedAfter;
                         }
                     }
                 }
+
+                if (insertedAfter > 0)
+                    idx += insertedAfter;
             }
         }
     }

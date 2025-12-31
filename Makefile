@@ -38,10 +38,11 @@ GEN_SRCS = $(BISON_C) $(LEXER_C)
 # ============================================================
 SOURCES := $(shell find $(SRC_DIR) -name "*.cpp" -type f \
            ! -path "*/middleend/analysis/*" \
-           ! -path "*/backend/*")
+           ! -path "*/backend/*" -o -path "*/backend/ra/*")
 
 SOURCES := $(filter-out $(GEN_SRCS), $(SOURCES))
 # ============================================================
+
 
 MAIN_SRC = main.cpp
 OBJECTS      = $(patsubst %.cpp,$(OBJ_DIR)/%.o,$(SOURCES))

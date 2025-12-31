@@ -13,19 +13,30 @@ namespace BE::RV64::Passes::Lowering
     {
         inline int alignTo(int v, int a) { return (v + (a - 1)) & ~(a - 1); }
 
-        const Register kCalleeSavedInts[]   = {PR::fp, PR::s1, PR::s2, PR::s3, PR::s4, PR::s5, PR::s6, PR::s7, PR::s8, PR::s9, PR::s10, PR::s11};
-        const Register kCalleeSavedFloats[] = {PR::fs0, PR::fs1, PR::fs2, PR::fs3, PR::fs4, PR::fs5, PR::fs6, PR::fs7, PR::fs8, PR::fs9, PR::fs10, PR::fs11};
+        const std::vector<Register>& getCalleeSavedInts()
+        {
+            static const std::vector<Register> regs = {
+                PR::fp, PR::s1, PR::s2, PR::s3, PR::s4, PR::s5, PR::s6, PR::s7, PR::s8, PR::s9, PR::s10, PR::s11};
+            return regs;
+        }
+
+        const std::vector<Register>& getCalleeSavedFloats()
+        {
+            static const std::vector<Register> regs = {
+                PR::fs0, PR::fs1, PR::fs2, PR::fs3, PR::fs4, PR::fs5, PR::fs6, PR::fs7, PR::fs8, PR::fs9, PR::fs10, PR::fs11};
+            return regs;
+        }
 
         bool isCalleeSavedInt(int rId)
         {
-            for (auto& reg : kCalleeSavedInts)
+            for (auto& reg : getCalleeSavedInts())
                 if (reg.rId == static_cast<uint32_t>(rId)) return true;
             return false;
         }
 
         bool isCalleeSavedFloat(int rId)
         {
-            for (auto& reg : kCalleeSavedFloats)
+            for (auto& reg : getCalleeSavedFloats())
                 if (reg.rId == static_cast<uint32_t>(rId)) return true;
             return false;
         }
@@ -130,11 +141,11 @@ namespace BE::RV64::Passes::Lowering
         }
 
         std::vector<Register> savedIntRegs;
-        for (auto& reg : kCalleeSavedInts)
+        for (auto& reg : getCalleeSavedInts())
             if (usedIntRegs.count(static_cast<int>(reg.rId))) savedIntRegs.push_back(reg);
 
         std::vector<Register> savedFloatRegs;
-        for (auto& reg : kCalleeSavedFloats)
+        for (auto& reg : getCalleeSavedFloats())
             if (usedFloatRegs.count(static_cast<int>(reg.rId))) savedFloatRegs.push_back(reg);
 
         bool saveRA = needsRASave;
@@ -179,15 +190,14 @@ namespace BE::RV64::Passes::Lowering
         }
 
         // Emit epilogues for each return.
-        auto emitEpilogue = [&](BE::Block* block, std::deque<BE::MInstruction*>::iterator pos) {
+        auto buildEpilogue = [&]() {
             std::vector<BE::MInstruction*> epilogue;
             for (auto it = savedFloatInfo.rbegin(); it != savedFloatInfo.rend(); ++it)
                 epilogue.push_back(createIInst(Operator::FLD, it->first, PR::sp, it->second));
             for (auto it = savedIntInfo.rbegin(); it != savedIntInfo.rend(); ++it)
                 epilogue.push_back(createIInst(Operator::LD, it->first, PR::sp, it->second));
             if (totalStack > 0) epilogue.push_back(createIInst(Operator::ADDI, PR::sp, PR::sp, totalStack));
-
-            for (auto* inst : epilogue) block->insts.insert(pos, inst);
+            return epilogue;
         };
 
         for (auto& [bid, block] : func->blocks)
@@ -195,14 +205,26 @@ namespace BE::RV64::Passes::Lowering
             (void)bid;
             if (!block) continue;
 
-            for (auto it = block->insts.begin(); it != block->insts.end(); ++it)
+            std::vector<size_t> retPositions;
+            size_t              idx = 0;
+            for (auto* inst : block->insts)
             {
-                auto* instr = dynamic_cast<BE::RV64::Instr*>(*it);
+                auto* instr = dynamic_cast<BE::RV64::Instr*>(inst);
                 if (!instr) continue;
                 if (instr->op == Operator::JALR && instr->rs1.rId == PR::ra.rId)
                 {
-                    emitEpilogue(block, it);
+                    retPositions.push_back(idx);
                 }
+                ++idx;
+            }
+            if (retPositions.empty()) continue;
+
+            for (auto it = retPositions.rbegin(); it != retPositions.rend(); ++it)
+            {
+                auto insertIt = block->insts.begin() +
+                    static_cast<std::deque<BE::MInstruction*>::difference_type>(*it);
+                auto epilogue = buildEpilogue();
+                block->insts.insert(insertIt, epilogue.begin(), epilogue.end());
             }
         }
     }

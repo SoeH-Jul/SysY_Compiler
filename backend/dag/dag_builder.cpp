@@ -133,7 +133,6 @@ namespace BE
                     case ME::Operator::FMUL: return static_cast<uint32_t>(ISD::FMUL);
                     case ME::Operator::FDIV: return static_cast<uint32_t>(ISD::FDIV);
                     default:
-                        //TODO("补全浮点算术到 ISD 的映射（如 FSUB、FMUL、FDIV 等）");
                         return static_cast<uint32_t>(ISD::FADD);
                 }
             }

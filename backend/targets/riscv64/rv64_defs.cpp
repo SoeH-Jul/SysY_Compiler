@@ -70,14 +70,15 @@ namespace BE::RV64
         return inst;
     }
 
-    Instr* createIInst_impl(Operator op, Register rd, Register rs1, Label /* label */, const std::string& comment)
+    Instr* createIInst_impl(Operator op, Register rd, Register rs1, Label label, const std::string& comment)
     {
-        Instr* inst   = new Instr();
-        inst->op      = op;
-        inst->rd      = rd;
-        inst->rs1     = rs1;
-        inst->comment = comment;
-        // TODO: Handle label for instruction
+        Instr* inst     = new Instr();
+        inst->op        = op;
+        inst->rd        = rd;
+        inst->rs1       = rs1;
+        inst->label     = label;
+        inst->use_label = true;
+        inst->comment   = comment;
         return inst;
     }
 
@@ -104,14 +105,15 @@ namespace BE::RV64
         return inst;
     }
 
-    Instr* createSInst_impl(Operator op, Register val, Register ptr, Label /* label */, const std::string& comment)
+    Instr* createSInst_impl(Operator op, Register val, Register ptr, Label label, const std::string& comment)
     {
-        Instr* inst   = new Instr();
-        inst->op      = op;
-        inst->rs1     = val;
-        inst->rs2     = ptr;
-        inst->comment = comment;
-        // TODO: Handle label for instruction
+        Instr* inst     = new Instr();
+        inst->op        = op;
+        inst->rs1       = val;
+        inst->rs2       = ptr;
+        inst->label     = label;
+        inst->use_label = true;
+        inst->comment   = comment;
         return inst;
     }
 

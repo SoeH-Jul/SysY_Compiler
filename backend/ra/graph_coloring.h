@@ -9,12 +9,7 @@ namespace BE::RA
     class GraphColoringRA : public RegisterAllocator<GraphColoringRA>
     {
       public:
-        void allocateFunction(BE::Function& func, const BE::Targeting::TargetRegInfo& regInfo)
-        {
-            (void)func;
-            (void)regInfo;
-            TODO("Implement GraphColoringRA");
-        }
+        void allocateFunction(BE::Function& func, const BE::Targeting::TargetRegInfo& regInfo);
     };
 }  // namespace BE::RA
 
