@@ -7,7 +7,6 @@ import subprocess
 import os
 import sys
 import argparse
-import shutil
 from typing import Optional
 from dataclasses import dataclass
 from contextlib import ExitStack
@@ -30,20 +29,18 @@ TEST_OUTPUT_DIR = "test_output"
 TOOLCHAINS_CONF = "toolchains.conf"
 
 IR_TIMEOUT = "30"
-ASM_TIMEOUT = "60"
+ASM_TIMEOUT = "5"
 
 MAX_FILENAME_LEN = 0
 
 RISCV_GCC = "riscv64-unknown-elf-gcc"
 RISCV_AR = "riscv64-unknown-elf-ar"
 TEXT_ADDR = "0x90000000"
-RISCV_SPIKE = "spike"
-RISCV_PK = "pk"
 
 
 def load_toolchains_config():
     """Load toolchain configuration from toolchains.conf"""
-    global RISCV_GCC, RISCV_AR, TEXT_ADDR, RISCV_SPIKE, RISCV_PK
+    global RISCV_GCC, RISCV_AR, TEXT_ADDR
 
     if not os.path.exists(TOOLCHAINS_CONF):
         return
@@ -66,29 +63,8 @@ def load_toolchains_config():
                         RISCV_AR = value
                     elif key == 'TEXT_ADDR':
                         TEXT_ADDR = value
-                    elif key == 'RISCV_SPIKE':
-                        RISCV_SPIKE = value
-                    elif key == 'RISCV_PK':
-                        RISCV_PK = value
     except IOError:
         pass
-
-
-def _resolve_riscv_runner():
-    qemu = shutil.which("qemu-riscv64")
-    if qemu:
-        return [qemu, "./tmp.bin"]
-
-    spike = shutil.which(RISCV_SPIKE) or (RISCV_SPIKE if os.path.exists(RISCV_SPIKE) else None)
-    pk = shutil.which(RISCV_PK) or (RISCV_PK if os.path.exists(RISCV_PK) else None)
-    if not pk:
-        pk_fallback = "/opt/homebrew/Cellar/riscv-pk/main/riscv64-unknown-elf/bin/pk"
-        if os.path.exists(pk_fallback):
-            pk = pk_fallback
-    if spike and pk:
-        return [spike, pk, "./tmp.bin"]
-
-    return None
 
 
 def print_test_status(test_name: str, status: str, final: bool = False):
@@ -146,6 +122,36 @@ def add_returncode(file, ret):
     return False
 
 
+def _run_cmd_with_timeout(cmd, timeout_s, stdin, stdout):
+    try:
+        res = subprocess.run(
+            cmd,
+            stdin=stdin,
+            stdout=stdout,
+            stderr=subprocess.DEVNULL,
+            check=False,
+            timeout=timeout_s + 1,
+        )
+        return res, False
+    except FileNotFoundError:
+        if cmd and cmd[0] == "timeout":
+            try:
+                res = subprocess.run(
+                    cmd[2:],
+                    stdin=stdin,
+                    stdout=stdout,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                    timeout=timeout_s,
+                )
+                return res, False
+            except subprocess.TimeoutExpired:
+                return None, True
+        raise
+    except subprocess.TimeoutExpired:
+        return None, True
+
+
 def _compile_to_ir(src_file: str, target_file: str, opt_level: int, test_name: str):
     """Compiles the input SysY file to LLVM IR."""
     print_test_status(test_name, "Compiling sy to ir")
@@ -199,6 +205,7 @@ def _run_ir_and_check(test_cfg: TestConfig, test_name: str):
     """Runs the executable generated from IR and checks its output."""
     print_test_status(test_name, "Executing")
     res = None
+    timed_out = False
     try:
         with ExitStack() as stack:
             stdout_file = stack.enter_context(
@@ -208,12 +215,11 @@ def _run_ir_and_check(test_cfg: TestConfig, test_name: str):
                 stdin_file = stack.enter_context(
                     open(test_cfg.std_input, "r", encoding="utf-8"))
 
-            res = subprocess.run(
+            res, timed_out = _run_cmd_with_timeout(
                 ["timeout", ASM_TIMEOUT, "./tmp.bin"],
-                stdin=stdin_file,
-                stdout=stdout_file,
-                stderr=subprocess.DEVNULL,
-                check=False
+                int(ASM_TIMEOUT),
+                stdin_file,
+                stdout_file,
             )
     except IOError:
         print_test_status(test_name, "\033[91mIO Error\033[0m", final=True)
@@ -221,6 +227,10 @@ def _run_ir_and_check(test_cfg: TestConfig, test_name: str):
     finally:
         subprocess.run(["rm", "-f", "tmp.bin"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
+    if timed_out:
+        print_test_status(test_name, "\033[93mExecute Time Limit Exceed\033[0m", final=True)
+        subprocess.run(["rm", test_cfg.act_output], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        return False
     if res is None:
         return False
 
@@ -273,12 +283,10 @@ def _compile_asm_and_link_riscv(target_file: str, src_file: str, test_name: str)
 
     print_test_status(test_name, "Linking object to exec")
     # Link .o to executable
-    res = subprocess.run([
-        RISCV_GCC, "tmp.o", "-o", "tmp.bin",
-        "-L./lib", "-lsysy_riscv",
-        "-static", "-mcmodel=medany",
-        f"-Wl,--no-relax,-Ttext={TEXT_ADDR}"
-    ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    link_cmd = [RISCV_GCC, "tmp.o", "-o", "tmp.bin", "-L./lib", "-lsysy_riscv", "-static"]
+    if "linux-gnu" not in os.path.basename(RISCV_GCC):
+        link_cmd.extend(["-mcmodel=medany", f"-Wl,--no-relax,-Ttext={TEXT_ADDR}"])
+    res = subprocess.run(link_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
     subprocess.run(["rm", "tmp.o"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
     if res.returncode != 0:
         print_test_status(test_name, "\033[93mLink Error\033[0m", final=True)
@@ -290,10 +298,7 @@ def _run_riscv_and_check(test_cfg: TestConfig, test_name: str):
     """Runs the RISC-V executable with qemu and checks its output."""
     print_test_status(test_name, "Executing")
     res = None
-    runner = _resolve_riscv_runner()
-    if not runner:
-        print_test_status(test_name, "\033[93mMissing qemu-riscv64 or spike+pk\033[0m", final=True)
-        return False
+    timed_out = False
     try:
         with ExitStack() as stack:
             stdout_file = stack.enter_context(
@@ -303,12 +308,11 @@ def _run_riscv_and_check(test_cfg: TestConfig, test_name: str):
                 stdin_file = stack.enter_context(
                     open(test_cfg.std_input, "r", encoding="utf-8"))
 
-            res = subprocess.run(
-                ["timeout", ASM_TIMEOUT, *runner],
-                stdin=stdin_file,
-                stdout=stdout_file,
-                stderr=subprocess.DEVNULL,
-                check=False
+            res, timed_out = _run_cmd_with_timeout(
+                ["timeout", ASM_TIMEOUT, "qemu-riscv64", "./tmp.bin"],
+                int(ASM_TIMEOUT),
+                stdin_file,
+                stdout_file,
             )
     except IOError:
         print_test_status(test_name, "\033[91mIO Error\033[0m", final=True)
@@ -316,6 +320,10 @@ def _run_riscv_and_check(test_cfg: TestConfig, test_name: str):
     finally:
         subprocess.run(["rm", "-f", "tmp.bin"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
+    if timed_out:
+        print_test_status(test_name, "\033[93mExecute Time Limit Exceed\033[0m", final=True)
+        subprocess.run(["rm", test_cfg.act_output], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        return False
     if res is None:
         return False
 
@@ -382,6 +390,7 @@ def _run_arm_and_check(test_cfg: TestConfig, test_name: str):
     """Runs the AArch64 executable with qemu and checks its output."""
     print_test_status(test_name, "Executing")
     res = None
+    timed_out = False
     try:
         with ExitStack() as stack:
             stdout_file = stack.enter_context(
@@ -391,12 +400,11 @@ def _run_arm_and_check(test_cfg: TestConfig, test_name: str):
                 stdin_file = stack.enter_context(
                     open(test_cfg.std_input, "r", encoding="utf-8"))
 
-            res = subprocess.run(
+            res, timed_out = _run_cmd_with_timeout(
                 ["timeout", ASM_TIMEOUT, "qemu-aarch64", "./tmp.bin"],
-                stdin=stdin_file,
-                stdout=stdout_file,
-                stderr=subprocess.DEVNULL,
-                check=False
+                int(ASM_TIMEOUT),
+                stdin_file,
+                stdout_file,
             )
     except IOError:
         print_test_status(test_name, "\033[91mIO Error\033[0m", final=True)
@@ -404,6 +412,10 @@ def _run_arm_and_check(test_cfg: TestConfig, test_name: str):
     finally:
         subprocess.run(["rm", "-f", "tmp.bin"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
+    if timed_out:
+        print_test_status(test_name, "\033[93mExecute Time Limit Exceed\033[0m", final=True)
+        subprocess.run(["rm", test_cfg.act_output], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        return False
     if res is None:
         return False
 
@@ -492,6 +504,8 @@ def main():
                         help="Testing stage.")
     parser.add_argument("--opt", default=0, type=int, choices=[0, 1, 2],
                         help="Optimization level.")
+    parser.add_argument("--single", default=None,
+                        help="Run a single .sy test file (e.g. 1_bang.sy).")
     args = parser.parse_args()
 
     test_dir = os.path.join(TESTCASES_DIR, args.group)
@@ -503,6 +517,14 @@ def main():
         os.makedirs(TEST_OUTPUT_DIR)
 
     sy_files = [f for f in os.listdir(test_dir) if f.endswith(".sy")]
+    if args.single:
+        single = args.single
+        if not single.endswith(".sy"):
+            single += ".sy"
+        if single not in sy_files:
+            print(f"Test file not found: {single}")
+            sys.exit(1)
+        sy_files = [single]
     passes_tests = 0
 
     global MAX_FILENAME_LEN

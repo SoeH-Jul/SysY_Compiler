@@ -104,6 +104,7 @@ python3 test.py --group [Basic|Advanced] --stage [llvm|riscv|arm] --opt [0|1|2]
 ```spike pk ./bin/compiler -O1 -riscv -o out.ll testcase/optimize/adce/adce1.sy```
 ```python3 test.py --group Basic --stage riscv --opt 1```
 ```python3 test.py --group Advanced --stage riscv --opt 1```
+```docker run -it --rm -v /Users/sinc/Desktop/NKU-Compiler2025-main:/workspace nku-riscv bash```
 
 ## Lab1. 词法分析
 

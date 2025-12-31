@@ -67,8 +67,8 @@ namespace BE::Targeting::RV64
         const std::vector<int>& reservedRegs() const override
         {
             static const std::vector<int> regs = {
-                static_cast<int>(BE::RV64::PR::x0.rId), static_cast<int>(BE::RV64::PR::sp.rId), static_cast<int>(BE::RV64::PR::gp.rId),
-                static_cast<int>(BE::RV64::PR::tp.rId)};
+                static_cast<int>(BE::RV64::PR::x0.rId), static_cast<int>(BE::RV64::PR::ra.rId), static_cast<int>(BE::RV64::PR::sp.rId),
+                static_cast<int>(BE::RV64::PR::gp.rId), static_cast<int>(BE::RV64::PR::tp.rId)};
             return regs;
         }
 

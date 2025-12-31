@@ -105,20 +105,32 @@ namespace BE
                 {
                     // TODO(已实现): 将标签操作数映射为 LABEL 节点（记录标签 id）
                     auto* label = static_cast<ME::LabelOperand*>(op);
-                    auto  node  = dag.getNode(static_cast<unsigned>(ISD::LABEL), {}, {});
-                    node.getNode()->setImmI64(static_cast<int64_t>(label->lnum));
-                    return node;
+                    return dag.getImmNode(static_cast<unsigned>(ISD::LABEL), {}, {},
+                        static_cast<int64_t>(label->lnum));
                 }
                 default: ERROR("Unsupported IR operand in DAGBuilder"); return SDValue();
             }
         }
 
-        void DAGBuilder::setDef(ME::Operand* res, const SDValue& val)
+        void DAGBuilder::setDef(ME::Operand* res, const SDValue& val, SelectionDAG& dag)
         {
             if (!res || res->getType() != ME::OperandType::REG) return;
-            size_t regId          = res->getRegNum();
+            if (!val.getNode()) return;
+
+            size_t regId = res->getRegNum();
+            auto*  node  = val.getNode();
+
+            if (node->hasIRRegId() && node->getIRRegId() != regId)
+            {
+                auto  vt   = node->getNumValues() > 0 ? node->getValueType(0) : BE::I64;
+                auto  copy = dag.getNodeNoCSE(static_cast<unsigned>(ISD::COPY), {vt}, {val});
+                copy.getNode()->setIRRegId(regId);
+                reg_value_map_[regId] = copy;
+                return;
+            }
+
             reg_value_map_[regId] = val;
-            if (val.getNode()) val.getNode()->setIRRegId(regId);
+            node->setIRRegId(regId);
         }
 
         uint32_t DAGBuilder::mapArithmeticOpcode(ME::Operator op, bool isFloat)
@@ -203,7 +215,7 @@ namespace BE
             SDValue ptr = getValue(inst.ptr, dag, BE::PTR);
             // LOAD: (Chain, Address) -> (Value, Chain)
             SDValue node = dag.getNode(static_cast<unsigned>(ISD::LOAD), {vt, BE::TOKEN}, {currentChain_, ptr});
-            setDef(inst.res, SDValue(node.getNode(), 0));  // Value is result #0
+            setDef(inst.res, SDValue(node.getNode(), 0), dag);  // Value is result #0
             currentChain_ = SDValue(node.getNode(), 1);    // Chain is result #1
         }
 
@@ -231,7 +243,7 @@ namespace BE
             SDValue  rhs  = getValue(inst.rhs, dag, vt);
             uint32_t opc  = mapArithmeticOpcode(inst.opcode, f);
             SDValue  node = dag.getNode(opc, {vt}, {lhs, rhs});
-            setDef(inst.res, node);
+            setDef(inst.res, node, dag);
         }
 
         void DAGBuilder::visit(ME::IcmpInst& inst, SelectionDAG& dag)
@@ -244,7 +256,7 @@ namespace BE
             SDValue rhs  = getValue(inst.rhs, dag, vt);
             SDValue node = dag.getNode(static_cast<unsigned>(ISD::ICMP), {BE::I32}, {lhs, rhs});
             node.getNode()->setImmI64(static_cast<int64_t>(inst.cond));
-            setDef(inst.res, node);
+            setDef(inst.res, node, dag);
         }
 
         void DAGBuilder::visit(ME::FcmpInst& inst, SelectionDAG& dag)
@@ -257,7 +269,7 @@ namespace BE
             SDValue rhs       = getValue(inst.rhs, dag, operandTy);
             SDValue node      = dag.getNode(static_cast<unsigned>(ISD::FCMP), {BE::I32}, {lhs, rhs});
             node.getNode()->setImmI64(static_cast<int64_t>(inst.cond));
-            setDef(inst.res, node);
+            setDef(inst.res, node, dag);
         }
 
         void DAGBuilder::visit(ME::AllocaInst& inst, SelectionDAG& dag)
@@ -323,7 +335,7 @@ namespace BE
             {
                 auto    vt   = mapType(inst.retType);
                 SDValue node = dag.getNode(static_cast<unsigned>(ISD::CALL), {vt, BE::TOKEN}, ops);
-                setDef(inst.res, SDValue(node.getNode(), 0));
+                setDef(inst.res, SDValue(node.getNode(), 0), dag);
                 currentChain_ = SDValue(node.getNode(), 1);
             }
             else
@@ -398,7 +410,7 @@ namespace BE
                     runningStride *= inst.dims[i];
             }
 
-            setDef(inst.res, addr);
+            setDef(inst.res, addr, dag);
         }
 
         void DAGBuilder::visit(ME::ZextInst& inst, SelectionDAG& dag)
@@ -410,7 +422,7 @@ namespace BE
             auto    srcTy = mapType(inst.from);
             SDValue val   = getValue(inst.src, dag, srcTy);
             SDValue node  = dag.getNode(static_cast<unsigned>(ISD::ZEXT), {dstTy}, {val});
-            setDef(inst.dest, node);
+            setDef(inst.dest, node, dag);
         }
 
         void DAGBuilder::visit(ME::SI2FPInst& inst, SelectionDAG& dag)
@@ -421,7 +433,7 @@ namespace BE
             auto    srcTy = BE::I32;
             SDValue val   = getValue(inst.src, dag, srcTy);
             SDValue node  = dag.getNode(static_cast<unsigned>(ISD::SITOFP), {dstTy}, {val});
-            setDef(inst.dest, node);
+            setDef(inst.dest, node, dag);
         }
 
         void DAGBuilder::visit(ME::FP2SIInst& inst, SelectionDAG& dag)
@@ -432,7 +444,7 @@ namespace BE
             auto    srcTy = BE::F32;
             SDValue val   = getValue(inst.src, dag, srcTy);
             SDValue node  = dag.getNode(static_cast<unsigned>(ISD::FPTOSI), {dstTy}, {val});
-            setDef(inst.dest, node);
+            setDef(inst.dest, node, dag);
         }
 
         void DAGBuilder::visit(ME::PhiInst& inst, SelectionDAG& dag)
@@ -450,7 +462,7 @@ namespace BE
                 ops.push_back(value);
             }
             SDValue node = dag.getNode(static_cast<unsigned>(ISD::PHI), {vt}, ops);
-            setDef(inst.res, node);
+            setDef(inst.res, node, dag);
         }
 
     }  // namespace DAG

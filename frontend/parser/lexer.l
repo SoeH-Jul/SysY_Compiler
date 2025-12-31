@@ -29,6 +29,9 @@
 
     #define TAB_WIDTH 4
 
+    // Match FlexLexer.h signatures on Linux (Flex uses int here).
+    #define YY_SIZE_T int
+
     int handleTab();
     long long convertToInt(const char* str, const char end, bool& isLongLong);
     float convertToFloatDec(const char* str);
