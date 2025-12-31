@@ -10,3 +10,21 @@ Makefile
 debug.h
 __pycache__/
 toolchains.confriscv-gnu-toolchain/
+# build outputs
+out.s
+test_output/
+obj/
+bin/
+*.o
+*.a
+*.d
+*.ll
+*.s
+tmp.o
+tmp.bin
+
+# local toolchains
+riscv-gnu-toolchain/
+
+# local convenience symlink
+test
