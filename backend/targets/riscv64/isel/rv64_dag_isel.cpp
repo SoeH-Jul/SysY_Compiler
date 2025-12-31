@@ -70,7 +70,6 @@ namespace BE::RV64
         };
 
         for (const auto* node : dag.getNodes()) dfs(node);
-        std::reverse(ordered.begin(), ordered.end());
         return ordered;
     }
 

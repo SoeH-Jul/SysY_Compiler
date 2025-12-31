@@ -50,17 +50,15 @@ namespace BE::RA
 
             void include(int pos)
             {
-                // 如果没有区间段或者当前位置不在最后一个区间段内，则创建一个新区间段
-                if (segments.empty() || pos < segments.back().first - 1 || pos >= segments.back().second)
+                if (segments.empty())
                 {
                     segments.emplace_back(pos, pos + 1);
+                    return;
                 }
-                else
-                {
-                    // 扩展最后一个区间段
-                    if (pos < segments.back().first) segments.back().first = pos;
-                    if (pos + 1 > segments.back().second) segments.back().second = pos + 1;
-                }
+
+                // Conservative: extend a single live range from first to last use/def.
+                if (pos < segments.back().first) segments.back().first = pos;
+                if (pos + 1 > segments.back().second) segments.back().second = pos + 1;
             }
 
             // 获取区间的起始位置
@@ -197,6 +195,26 @@ namespace BE::RA
         std::map<BE::Register, Interval> intIntervals;
         std::map<BE::Register, Interval> floatIntervals;
 
+        for (auto& [bid, block] : func.blocks)
+        {
+            auto rangeIt = blockRange.find(block);
+            if (rangeIt == blockRange.end()) continue;
+            int start = rangeIt->second.first;
+            int end   = rangeIt->second.second;
+            if (start >= end) continue;
+
+            auto markRange = [&](const BE::Register& reg) {
+                if (!reg.isVreg) return;
+                auto& interval = isFloatReg(reg) ? floatIntervals[reg] : intIntervals[reg];
+                interval.vreg  = reg;
+                interval.include(start);
+                interval.include(end - 1);
+            };
+
+            for (auto& r : IN[block]) markRange(r);
+            for (auto& r : OUT[block]) markRange(r);
+        }
+
         for (int idx = 0; idx < static_cast<int>(id2iter.size()); ++idx)
         {
             auto [block, it] = id2iter[idx];
@@ -302,8 +320,6 @@ namespace BE::RA
                 {
                     for (int r : regPool)
                         if (calleeSet.count(r)) ordered.push_back(r);
-                    for (int r : regPool)
-                        if (!calleeSet.count(r)) ordered.push_back(r);
                 }
                 else
                 {

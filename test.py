@@ -7,6 +7,7 @@ import subprocess
 import os
 import sys
 import argparse
+import shutil
 from typing import Optional
 from dataclasses import dataclass
 from contextlib import ExitStack
@@ -36,11 +37,13 @@ MAX_FILENAME_LEN = 0
 RISCV_GCC = "riscv64-unknown-elf-gcc"
 RISCV_AR = "riscv64-unknown-elf-ar"
 TEXT_ADDR = "0x90000000"
+RISCV_SPIKE = "spike"
+RISCV_PK = "pk"
 
 
 def load_toolchains_config():
     """Load toolchain configuration from toolchains.conf"""
-    global RISCV_GCC, RISCV_AR, TEXT_ADDR
+    global RISCV_GCC, RISCV_AR, TEXT_ADDR, RISCV_SPIKE, RISCV_PK
 
     if not os.path.exists(TOOLCHAINS_CONF):
         return
@@ -63,8 +66,29 @@ def load_toolchains_config():
                         RISCV_AR = value
                     elif key == 'TEXT_ADDR':
                         TEXT_ADDR = value
+                    elif key == 'RISCV_SPIKE':
+                        RISCV_SPIKE = value
+                    elif key == 'RISCV_PK':
+                        RISCV_PK = value
     except IOError:
         pass
+
+
+def _resolve_riscv_runner():
+    qemu = shutil.which("qemu-riscv64")
+    if qemu:
+        return [qemu, "./tmp.bin"]
+
+    spike = shutil.which(RISCV_SPIKE) or (RISCV_SPIKE if os.path.exists(RISCV_SPIKE) else None)
+    pk = shutil.which(RISCV_PK) or (RISCV_PK if os.path.exists(RISCV_PK) else None)
+    if not pk:
+        pk_fallback = "/opt/homebrew/Cellar/riscv-pk/main/riscv64-unknown-elf/bin/pk"
+        if os.path.exists(pk_fallback):
+            pk = pk_fallback
+    if spike and pk:
+        return [spike, pk, "./tmp.bin"]
+
+    return None
 
 
 def print_test_status(test_name: str, status: str, final: bool = False):
@@ -266,6 +290,10 @@ def _run_riscv_and_check(test_cfg: TestConfig, test_name: str):
     """Runs the RISC-V executable with qemu and checks its output."""
     print_test_status(test_name, "Executing")
     res = None
+    runner = _resolve_riscv_runner()
+    if not runner:
+        print_test_status(test_name, "\033[93mMissing qemu-riscv64 or spike+pk\033[0m", final=True)
+        return False
     try:
         with ExitStack() as stack:
             stdout_file = stack.enter_context(
@@ -276,7 +304,7 @@ def _run_riscv_and_check(test_cfg: TestConfig, test_name: str):
                     open(test_cfg.std_input, "r", encoding="utf-8"))
 
             res = subprocess.run(
-                ["timeout", ASM_TIMEOUT, "qemu-riscv64", "./tmp.bin"],
+                ["timeout", ASM_TIMEOUT, *runner],
                 stdin=stdin_file,
                 stdout=stdout_file,
                 stderr=subprocess.DEVNULL,

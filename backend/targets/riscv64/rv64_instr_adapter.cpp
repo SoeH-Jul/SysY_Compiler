@@ -194,8 +194,43 @@ namespace BE::Targeting::RV64
                 case Operator::RET:
                 case Operator::JAL: break;
                 case Operator::CALL:
+                    // Call clobbers all caller-saved registers.
+                    append(PR::ra);
+                    append(PR::t0);
+                    append(PR::t1);
+                    append(PR::t2);
+                    append(PR::t3);
+                    append(PR::t4);
+                    append(PR::t5);
+                    append(PR::t6);
                     append(PR::a0);
+                    append(PR::a1);
+                    append(PR::a2);
+                    append(PR::a3);
+                    append(PR::a4);
+                    append(PR::a5);
+                    append(PR::a6);
+                    append(PR::a7);
+                    append(PR::ft0);
+                    append(PR::ft1);
+                    append(PR::ft2);
+                    append(PR::ft3);
+                    append(PR::ft4);
+                    append(PR::ft5);
+                    append(PR::ft6);
+                    append(PR::ft7);
+                    append(PR::ft8);
+                    append(PR::ft9);
+                    append(PR::ft10);
+                    append(PR::ft11);
                     append(PR::fa0);
+                    append(PR::fa1);
+                    append(PR::fa2);
+                    append(PR::fa3);
+                    append(PR::fa4);
+                    append(PR::fa5);
+                    append(PR::fa6);
+                    append(PR::fa7);
                     break;
                 default: append(ri->rd); break;
             }
