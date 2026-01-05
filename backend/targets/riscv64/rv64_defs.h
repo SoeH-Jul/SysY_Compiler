@@ -83,6 +83,11 @@
     X(RET, I, ret, 1)            \
     X(LW, I, lw, 3)              \
     X(LD, I, ld, 3)              \
+    X(LB, I, lb, 3)              \
+    X(LBU, I, lbu, 3)            \
+    X(LH, I, lh, 3)              \
+    X(LHU, I, lhu, 3)            \
+    X(LWU, I, lwu, 3)            \
     X(FLW, I, flw, 2)            \
     X(FLD, I, fld, 2)            \
                                  \
@@ -92,6 +97,8 @@
                                  \
     X(SW, S, sw, 1)              \
     X(SD, S, sd, 1)              \
+    X(SB, S, sb, 1)              \
+    X(SH, S, sh, 1)              \
     X(FSW, S, fsw, 4)            \
     X(FSD, S, fsd, 4)            \
                                  \
@@ -329,6 +336,7 @@ namespace BE::RV64
 
     Instr* createSInst_impl(Operator op, Register val, Register ptr, int imme, const std::string& comment = "");
     Instr* createSInst_impl(Operator op, Register val, Register ptr, Label label, const std::string& comment = "");
+    Instr* createSInst_impl(Operator op, Register val, Register ptr, Operand* op3, const std::string& comment = "");
 
     Instr* createBInst_impl(Operator op, Register rs1, Register rs2, Label label, const std::string& comment = "");
 

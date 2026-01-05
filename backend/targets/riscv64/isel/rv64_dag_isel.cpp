@@ -133,7 +133,12 @@ namespace BE::RV64
 
         if (opcode == DAG::ISD::CONST_I32 || opcode == DAG::ISD::CONST_I64)
         {
-            DataType* dt      = (opcode == DAG::ISD::CONST_I32) ? BE::I32 : BE::I64;
+            // IMPORTANT: the CONST opcode does not always match the value type.
+            // After legalization, an i32 constant may appear as CONST_I64 with i32 VT.
+            // Always materialize the constant in a register whose DataType matches the node VT.
+            DataType* dt = (node->getNumValues() > 0 && node->getValueType(0))
+                               ? node->getValueType(0)
+                               : ((opcode == DAG::ISD::CONST_I32) ? BE::I32 : BE::I64);
             Register  destReg = getVReg(dt);
             int64_t   imm     = node->hasImmI64() ? node->getImmI64() : 0;
 
@@ -198,7 +203,17 @@ namespace BE::RV64
         if (opcode == DAG::ISD::SYMBOL && node->hasSymbol())
         {
             Register addrReg = getVReg(BE::I64);
-            Label    symbolLabel(node->getSymbol(), false, true);
+            // Check if symbol refers to a global variable and mangle it
+            std::string symName = node->getSymbol();
+            for (auto* gv : m_backend_module->globals)
+            {
+                if (gv->name == "_global_" + symName)
+                {
+                    symName = "_global_" + symName;
+                    break;
+                }
+            }
+            Label    symbolLabel(symName, false, true);
             m_block->insts.push_back(createUInst(Operator::LA, addrReg, symbolLabel));
             return addrReg;
         }
@@ -265,7 +280,8 @@ namespace BE::RV64
             if (!gv) continue;
 
             auto* type   = mapMEType(gv->dt);
-            auto* global = new BE::GlobalVariable(type, gv->name);
+            // Mangle global variable names to avoid conflict with register names (e.g. a0, t0)
+            auto* global = new BE::GlobalVariable(type, "_global_" + gv->name);
 
             global->dims = gv->initList.arrayDims;
 
@@ -509,16 +525,69 @@ namespace BE::RV64
             }
 
             if (hasImmForm)
+            {
                 m_block->insts.push_back(createIInst(iop, dst, lhsReg, rhsImm));
+                if (dst.dt == BE::I32 && (opcode == DAG::ISD::AND || opcode == DAG::ISD::OR || opcode == DAG::ISD::XOR))
+                {
+                    // RV64 has no ANDW/ORW/XORW; canonicalize to i32 after bitwise ops.
+                    m_block->insts.push_back(createIInst(Operator::ADDIW, dst, dst, 0));
+                }
+            }
             else
             {
                 Register tmpReg = getVReg(lhsReg.dt);
                 m_block->insts.push_back(createMove(new RegOperand(tmpReg), rhsImm, LOC_STR));
                 m_block->insts.push_back(createRInst(op, dst, lhsReg, tmpReg));
+                if (dst.dt == BE::I32 && (opcode == DAG::ISD::AND || opcode == DAG::ISD::OR || opcode == DAG::ISD::XOR))
+                {
+                    m_block->insts.push_back(createIInst(Operator::ADDIW, dst, dst, 0));
+                }
             }
         }
         else
-            m_block->insts.push_back(createRInst(op, dst, lhsReg, rhsReg));
+        {
+            // RV64 has no SLLW/SRLW/SRAW in our Operator set. For i32 register-shifts,
+            // emulate correct 32-bit semantics:
+            // - mask shamt to 0..31
+            // - for LSHR: zero-extend lhs to 32-bit before SRL
+            // - sign-extend result back to canonical i32 (addiw rd, rd, 0)
+            if (dst.dt == BE::I32 && (opcode == DAG::ISD::SHL || opcode == DAG::ISD::ASHR || opcode == DAG::ISD::LSHR))
+            {
+                Register shamt = getVReg(BE::I64);
+                m_block->insts.push_back(createIInst(Operator::ANDI, shamt, rhsReg, 31));
+
+                if (opcode == DAG::ISD::SHL)
+                {
+                    m_block->insts.push_back(createRInst(Operator::SLL, dst, lhsReg, shamt));
+                    m_block->insts.push_back(createIInst(Operator::ADDIW, dst, dst, 0));
+                }
+                else if (opcode == DAG::ISD::ASHR)
+                {
+                    Register sx = getVReg(BE::I64);
+                    m_block->insts.push_back(createIInst(Operator::ADDIW, sx, lhsReg, 0));
+                    m_block->insts.push_back(createRInst(Operator::SRA, dst, sx, shamt));
+                    m_block->insts.push_back(createIInst(Operator::ADDIW, dst, dst, 0));
+                }
+                else // LSHR
+                {
+                    Register zx = getVReg(BE::I64);
+                    // zero-extend i32 to i64: (x << 32) >> 32
+                    m_block->insts.push_back(createIInst(Operator::SLLI, zx, lhsReg, 32));
+                    m_block->insts.push_back(createIInst(Operator::SRLI, zx, zx, 32));
+                    m_block->insts.push_back(createRInst(Operator::SRL, dst, zx, shamt));
+                    // canonicalize to i32 (sign-extend bit31)
+                    m_block->insts.push_back(createIInst(Operator::ADDIW, dst, dst, 0));
+                }
+            }
+            else
+            {
+                m_block->insts.push_back(createRInst(op, dst, lhsReg, rhsReg));
+                if (dst.dt == BE::I32 && (opcode == DAG::ISD::AND || opcode == DAG::ISD::OR || opcode == DAG::ISD::XOR))
+                {
+                    m_block->insts.push_back(createIInst(Operator::ADDIW, dst, dst, 0));
+                }
+            }
+        }
     }
 
     void DAGIsel::selectUnary(const DAG::SDNode* node, BE::Block* m_block)
@@ -538,7 +607,7 @@ namespace BE::RV64
         switch (static_cast<DAG::ISD>(node->getOpcode()))
         {
             case DAG::ISD::SUB:
-                m_block->insts.push_back(createRInst(Operator::SUB, dst, PR::x0, src));
+                m_block->insts.push_back(createRInst(dst.dt == BE::I32 ? Operator::SUBW : Operator::SUB, dst, PR::x0, src));
                 break;
             default:
                 // TODO(已实现): 这里仅示意 NEG，若有更多一元节点可继续扩展
@@ -638,6 +707,15 @@ namespace BE::RV64
             else if (static_cast<DAG::ISD>(baseNode->getOpcode()) == DAG::ISD::SYMBOL && baseNode->hasSymbol())
             {
                 std::string symbol = baseNode->getSymbol();
+                // Check if symbol refers to a global variable and mangle it
+                for (auto* gv : m_backend_module->globals)
+                {
+                    if (gv->name == "_global_" + symbol)
+                    {
+                        symbol = "_global_" + symbol;
+                        break;
+                    }
+                }
                 baseReg            = getVReg(BE::I64);
                 Label symbolLabel(symbol, false, true);
                 m_block->insts.push_back(createUInst(Operator::LA, baseReg, symbolLabel));
@@ -645,7 +723,15 @@ namespace BE::RV64
             else
                 baseReg = getOperandReg(baseNode, m_block);
 
-            Operator loadOp = (dst.dt == BE::F32 || dst.dt == BE::F64) ? Operator::FLW : Operator::LW;
+            Operator loadOp;
+            if (dst.dt == BE::F32)
+                loadOp = Operator::FLW;
+            else if (dst.dt == BE::F64)
+                loadOp = Operator::FLD;
+            else if (dst.dt == BE::I64 || dst.dt == BE::PTR)
+                loadOp = Operator::LD;
+            else
+                loadOp = Operator::LW;
 
             if (offset < -2048 || offset > 2047)
             {
@@ -661,7 +747,15 @@ namespace BE::RV64
         else
         {
             Register addrReg = getOperandReg(addr, m_block);
-            Operator loadOp  = (dst.dt == BE::F32 || dst.dt == BE::F64) ? Operator::FLW : Operator::LW;
+            Operator loadOp;
+            if (dst.dt == BE::F32)
+                loadOp = Operator::FLW;
+            else if (dst.dt == BE::F64)
+                loadOp = Operator::FLD;
+            else if (dst.dt == BE::I64 || dst.dt == BE::PTR)
+                loadOp = Operator::LD;
+            else
+                loadOp = Operator::LW;
             m_block->insts.push_back(createIInst(loadOp, dst, addrReg, 0));
         }
     }
@@ -719,6 +813,15 @@ namespace BE::RV64
             else if (static_cast<DAG::ISD>(baseNode->getOpcode()) == DAG::ISD::SYMBOL && baseNode->hasSymbol())
             {
                 std::string symbol = baseNode->getSymbol();
+                // Check if symbol refers to a global variable and mangle it
+                for (auto* gv : m_backend_module->globals)
+                {
+                    if (gv->name == "_global_" + symbol)
+                    {
+                        symbol = "_global_" + symbol;
+                        break;
+                    }
+                }
                 baseReg            = getVReg(BE::I64);
                 Label symbolLabel(symbol, false, true);
                 m_block->insts.push_back(createUInst(Operator::LA, baseReg, symbolLabel));
@@ -882,6 +985,9 @@ namespace BE::RV64
         if (!symNode || !symNode->hasSymbol()) return;
         std::string callee = symNode->getSymbol();
 
+        if (callee.find("llvm.memset") == 0) callee = "memset";
+        else if (callee.find("llvm.memcpy") == 0) callee = "memcpy";
+
         struct ArgInfo
         {
             Register   reg;
@@ -898,12 +1004,32 @@ namespace BE::RV64
             args.push_back({argReg, isFloat});
         }
 
-        const Register intRegs[8] = {PR::a0, PR::a1, PR::a2, PR::a3, PR::a4, PR::a5, PR::a6, PR::a7};
+        const Register intRegs[8]   = {PR::a0, PR::a1, PR::a2, PR::a3, PR::a4, PR::a5, PR::a6, PR::a7};
         const Register floatRegs[8] = {PR::fa0, PR::fa1, PR::fa2, PR::fa3, PR::fa4, PR::fa5, PR::fa6, PR::fa7};
 
+        // NOTE:
+        // Argument values may be allocated into a0-a7/fa0-fa7 by RA.
+        // Emitting naive sequential moves into fixed arg registers can clobber sources.
+        // To keep semantics correct, we materialize register-passed args into a temporary
+        // outgoing stack area first, then reload into the arg registers.
         int intIdx   = 0;
         int floatIdx = 0;
-        int stackOff = 0;
+
+        struct RegAssign
+        {
+            Register phys;
+            ArgInfo  src;
+            int      tmpOffset;
+        };
+        struct StackAssign
+        {
+            ArgInfo src;
+            int     offset;
+        };
+
+        std::vector<RegAssign>   regAssigns;
+        std::vector<StackAssign> stackAssigns;
+        int                      stackArgsSize = 0;
 
         auto stackStore = [&](const ArgInfo& info, int offset) {
             Operator op;
@@ -926,40 +1052,88 @@ namespace BE::RV64
             }
         };
 
+        auto stackLoad = [&](Register dst, const ArgInfo& info, int offset) {
+            Operator op;
+            if (info.isFloat)
+                op = (info.reg.dt == BE::F64) ? Operator::FLD : Operator::FLW;
+            else
+                op = (info.reg.dt == BE::I64 || info.reg.dt == BE::PTR) ? Operator::LD : Operator::LW;
+
+            if (imm12(offset))
+            {
+                m_block->insts.push_back(createIInst(op, dst, PR::sp, offset));
+            }
+            else
+            {
+                Register offReg = getVReg(BE::I64);
+                m_block->insts.push_back(createMove(new RegOperand(offReg), offset, LOC_STR));
+                Register addrReg = getVReg(BE::I64);
+                m_block->insts.push_back(createRInst(Operator::ADD, addrReg, PR::sp, offReg));
+                m_block->insts.push_back(createIInst(op, dst, addrReg, 0));
+            }
+        };
+
+        // Pass 1: decide which args go in regs vs outgoing stack.
         for (auto& arg : args)
         {
             if (arg.isFloat)
             {
                 if (floatIdx < 8)
                 {
-                    m_block->insts.push_back(createMove(new RegOperand(floatRegs[floatIdx]), new RegOperand(arg.reg), LOC_STR));
+                    regAssigns.push_back({floatRegs[floatIdx], arg, 0});
                     ++floatIdx;
                 }
                 else
                 {
-                    stackStore(arg, stackOff);
-                    stackOff += 8;
+                    stackAssigns.push_back({arg, stackArgsSize});
+                    stackArgsSize += 8;
                 }
             }
             else
             {
                 if (intIdx < 8)
                 {
-                    m_block->insts.push_back(createMove(new RegOperand(intRegs[intIdx]), new RegOperand(arg.reg), LOC_STR));
+                    regAssigns.push_back({intRegs[intIdx], arg, 0});
                     ++intIdx;
                 }
                 else
                 {
-                    stackStore(arg, stackOff);
-                    stackOff += 8;
+                    stackAssigns.push_back({arg, stackArgsSize});
+                    stackArgsSize += 8;
                 }
             }
         }
 
+        // Assign temp offsets for register-passed args after the true outgoing stack args.
+        int tmpBase      = stackArgsSize;
+        int tempAreaSize = static_cast<int>(regAssigns.size()) * 8;
+        for (size_t i = 0; i < regAssigns.size(); ++i)
+        {
+            regAssigns[i].tmpOffset = tmpBase + static_cast<int>(i) * 8;
+        }
+
+        // Pass 2: emit stack args stores.
+        for (auto& st : stackAssigns)
+        {
+            stackStore(st.src, st.offset);
+        }
+
+        // Pass 3: store each register arg into a temporary slot, then reload into aX/faX.
+        for (auto& ra : regAssigns)
+        {
+            stackStore(ra.src, ra.tmpOffset);
+        }
+        for (auto& ra : regAssigns)
+        {
+            stackLoad(ra.phys, ra.src, ra.tmpOffset);
+        }
+
         if (ctx_.mfunc)
         {
-            ctx_.mfunc->frameInfo.setParamAreaSize(stackOff);
-            ctx_.mfunc->paramSize = std::max(ctx_.mfunc->paramSize, stackOff);
+            int currentParamArea = ctx_.mfunc->frameInfo.getParamAreaSize();
+            int outgoingArea     = stackArgsSize + tempAreaSize;
+            ctx_.mfunc->frameInfo.setParamAreaSize(std::max(currentParamArea, outgoingArea));
+            ctx_.mfunc->paramSize = std::max(ctx_.mfunc->paramSize, outgoingArea);
         }
 
         m_block->insts.push_back(createCallInst(Operator::CALL, callee, intIdx, floatIdx));

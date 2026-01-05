@@ -40,6 +40,18 @@ namespace BE::Targeting
             ERROR("Using base target register info floatArgRegs method is not allowed");
         }
 
+        // 可分配的 GPR 列表（不含保留/特殊用途寄存器）
+        virtual const std::vector<int>& allocatableIntRegs() const
+        {
+            ERROR("Using base target register info allocatableIntRegs method is not allowed");
+        }
+
+        // 可分配的 FPR 列表（不含保留/特殊用途寄存器）
+        virtual const std::vector<int>& allocatableFloatRegs() const
+        {
+            ERROR("Using base target register info allocatableFloatRegs method is not allowed");
+        }
+
         // 被调用者保存（callee-saved）的 GPR 列表
         virtual const std::vector<int>& calleeSavedIntRegs() const
         {
@@ -49,6 +61,12 @@ namespace BE::Targeting
         virtual const std::vector<int>& calleeSavedFloatRegs() const
         {
             ERROR("Using base target register info calleeSavedFloatRegs method is not allowed");
+        }
+
+        // 调用者保存（caller-saved）的 GPR 列表
+        virtual const std::vector<int>& callerSavedIntRegs() const
+        {
+            ERROR("Using base target register info callerSavedIntRegs method is not allowed");
         }
 
         // 保留的物理寄存器集合（不可用于分配），如 sp/zero/平台保留寄存器等

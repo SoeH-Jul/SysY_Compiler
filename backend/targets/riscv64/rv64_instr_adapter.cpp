@@ -47,29 +47,15 @@ namespace BE::Targeting::RV64
     {
         if (auto* ri = dynamic_cast<Instr*>(inst))
         {
-            switch (ri->op)
-            {
-                case Operator::BEQ:
-                case Operator::BNE:
-                case Operator::BLT:
-                case Operator::BGE:
-                case Operator::BLTU:
-                case Operator::BGEU:
-                case Operator::BGT:
-                case Operator::BLE:
-                case Operator::BGTU:
-                case Operator::BLEU: return true;
-                default: break;
-            }
+            return ri->op == Operator::BEQ || ri->op == Operator::BNE || ri->op == Operator::BLT ||
+                   ri->op == Operator::BGE || ri->op == Operator::BLTU || ri->op == Operator::BGEU;
         }
         return false;
     }
 
     int InstrAdapter::extractBranchTarget(BE::MInstruction* inst) const
     {
-        auto* ri = dynamic_cast<Instr*>(inst);
-        if (!ri) return -1;
-        if (ri->use_label) return ri->label.jmp_label;
+        if (auto* ri = dynamic_cast<Instr*>(inst)) return ri->label.jmp_label;
         return -1;
     }
 
@@ -77,93 +63,30 @@ namespace BE::Targeting::RV64
     {
         if (auto* ri = dynamic_cast<Instr*>(inst))
         {
-            auto append = [&](const BE::Register& r) {
-                if (r.dt != nullptr) out.push_back(r);
-            };
-            switch (ri->op)
-            {
-                case Operator::JALR:
-                case Operator::ADDI:
-                case Operator::ADDIW:
-                case Operator::SLLI:
-                case Operator::SRLI:
-                case Operator::SRAI:
-                case Operator::SLLIW:
-                case Operator::SRLIW:
-                case Operator::SRAIW:
-                case Operator::ANDI:
-                case Operator::ORI:
-                case Operator::XORI:
-                case Operator::SLTI:
-                case Operator::SLTIU:
-                case Operator::LW:
-                case Operator::LD:
-                case Operator::FLW:
-                case Operator::FLD:
-                case Operator::CALL:
-                case Operator::RET: append(ri->rs1); break;
-                case Operator::SW:
-                case Operator::SD:
-                case Operator::FSW:
-                case Operator::FSD:
-                case Operator::BEQ:
-                case Operator::BNE:
-                case Operator::BLT:
-                case Operator::BGE:
-                case Operator::BLTU:
-                case Operator::BGEU:
-                case Operator::BGT:
-                case Operator::BLE:
-                case Operator::BGTU:
-                case Operator::BLEU:
-                case Operator::ADD:
-                case Operator::ADDW:
-                case Operator::SUB:
-                case Operator::SUBW:
-                case Operator::MUL:
-                case Operator::MULW:
-                case Operator::DIV:
-                case Operator::DIVW:
-                case Operator::REM:
-                case Operator::REMW:
-                case Operator::SLL:
-                case Operator::SRL:
-                case Operator::SRA:
-                case Operator::AND:
-                case Operator::OR:
-                case Operator::XOR:
-                case Operator::SLT:
-                case Operator::SLTU:
-                case Operator::FADD_S:
-                case Operator::FSUB_S:
-                case Operator::FMUL_S:
-                case Operator::FDIV_S:
-                case Operator::FEQ_S:
-                case Operator::FLT_S:
-                case Operator::FLE_S:
-                case Operator::FMIN_S:
-                case Operator::FMAX_S:
-                case Operator::FMV_X_W:
-                case Operator::FCVT_S_W:
-                case Operator::FCVT_W_S:
-                case Operator::ZEXT_W:
-                case Operator::FNEG_S:
-                case Operator::FMV_S:
-                case Operator::FMV_D:
-                case Operator::FMV_W_X:
-                    append(ri->rs1);
-                    append(ri->rs2);
-                    break;
-                default: break;
-            }
+            // 处理显式使用的寄存器
+            if (ri->rs1.rId != 0 || ri->rs1.isVreg) out.push_back(ri->rs1);
+            if (ri->rs2.rId != 0 || ri->rs2.isVreg) out.push_back(ri->rs2);
+
+            // 如果是 CALL 指令，它隐式使用了参数寄存器 a0-a7 和 fa0-fa7
             if (ri->op == Operator::CALL)
             {
-                static const Register argIntRegs[] =
-                    {PR::a0, PR::a1, PR::a2, PR::a3, PR::a4, PR::a5, PR::a6, PR::a7};
-                static const Register argFloatRegs[] =
-                    {PR::fa0, PR::fa1, PR::fa2, PR::fa3, PR::fa4, PR::fa5, PR::fa6, PR::fa7};
-                for (int i = 0; i < ri->call_ireg_cnt && i < 8; ++i) append(argIntRegs[i]);
-                for (int i = 0; i < ri->call_freg_cnt && i < 8; ++i) append(argFloatRegs[i]);
+                static const Register argIntRegs[] = {PR::a0, PR::a1, PR::a2, PR::a3, PR::a4, PR::a5, PR::a6, PR::a7};
+                static const Register argFloatRegs[] = {PR::fa0, PR::fa1, PR::fa2, PR::fa3, PR::fa4, PR::fa5, PR::fa6, PR::fa7};
+
+                for (int i = 0; i < std::min(ri->call_ireg_cnt, 8); ++i) out.push_back(argIntRegs[i]);
+                for (int i = 0; i < std::min(ri->call_freg_cnt, 8); ++i) out.push_back(argFloatRegs[i]);
+            }
+        }
+        else if (auto* mi = dynamic_cast<BE::MoveInst*>(inst))
+        {
+            if (auto* regOp = dynamic_cast<BE::RegOperand*>(mi->src)) out.push_back(regOp->reg);
+        }
+        else if (auto* phi = dynamic_cast<BE::PhiInst*>(inst))
+        {
+            for (auto& [label, op] : phi->incomingVals)
+            {
+                auto* regOp = dynamic_cast<BE::RegOperand*>(op);
+                if (regOp) out.push_back(regOp->reg);
             }
         }
     }
@@ -172,78 +95,59 @@ namespace BE::Targeting::RV64
     {
         if (auto* ri = dynamic_cast<Instr*>(inst))
         {
-            auto append = [&](const BE::Register& r) {
-                if (r.dt != nullptr) out.push_back(r);
-            };
-            switch (ri->op)
+            // 显式定义的寄存器 (注意排除 x0)
+            if (ri->rd.rId != 0 || ri->rd.isVreg) out.push_back(ri->rd);
+
+            // 如果是 CALL 指令，它会破坏所有调用者保存（Caller-saved）寄存器
+            if (ri->op == Operator::CALL)
             {
-                case Operator::SW:
-                case Operator::SD:
-                case Operator::FSW:
-                case Operator::FSD:
-                case Operator::BEQ:
-                case Operator::BNE:
-                case Operator::BLT:
-                case Operator::BGE:
-                case Operator::BLTU:
-                case Operator::BGEU:
-                case Operator::BGT:
-                case Operator::BLE:
-                case Operator::BGTU:
-                case Operator::BLEU:
-                case Operator::RET:
-                case Operator::JAL: break;
-                case Operator::CALL:
-                    // Call clobbers all caller-saved registers.
-                    append(PR::ra);
-                    append(PR::t0);
-                    append(PR::t1);
-                    append(PR::t2);
-                    append(PR::t3);
-                    append(PR::t4);
-                    append(PR::t5);
-                    append(PR::t6);
-                    append(PR::a0);
-                    append(PR::a1);
-                    append(PR::a2);
-                    append(PR::a3);
-                    append(PR::a4);
-                    append(PR::a5);
-                    append(PR::a6);
-                    append(PR::a7);
-                    append(PR::ft0);
-                    append(PR::ft1);
-                    append(PR::ft2);
-                    append(PR::ft3);
-                    append(PR::ft4);
-                    append(PR::ft5);
-                    append(PR::ft6);
-                    append(PR::ft7);
-                    append(PR::ft8);
-                    append(PR::ft9);
-                    append(PR::ft10);
-                    append(PR::ft11);
-                    append(PR::fa0);
-                    append(PR::fa1);
-                    append(PR::fa2);
-                    append(PR::fa3);
-                    append(PR::fa4);
-                    append(PR::fa5);
-                    append(PR::fa6);
-                    append(PR::fa7);
-                    break;
-                default: append(ri->rd); break;
+                // ra is caller-saved in SysY ABI
+                out.push_back(PR::ra);
+
+                static const Register callerSavedInt[] = {PR::t0, PR::t1, PR::t2, PR::t3, PR::t4, PR::t5, PR::t6,
+                                                          PR::a0, PR::a1, PR::a2, PR::a3, PR::a4, PR::a5, PR::a6, PR::a7};
+                static const Register callerSavedFloat[] = {PR::ft0, PR::ft1, PR::ft2, PR::ft3, PR::ft4, PR::ft5, PR::ft6,
+                                                            PR::ft7, PR::ft8, PR::ft9, PR::ft10, PR::ft11,
+                                                            PR::fa0, PR::fa1, PR::fa2, PR::fa3, PR::fa4, PR::fa5, PR::fa6, PR::fa7};
+
+                for (auto r : callerSavedInt) out.push_back(r);
+                for (auto r : callerSavedFloat) out.push_back(r);
             }
+        }
+        else if (auto* mi = dynamic_cast<BE::MoveInst*>(inst))
+        {
+            if (auto* regOp = dynamic_cast<BE::RegOperand*>(mi->dest)) out.push_back(regOp->reg);
+        }
+        else if (auto* phi = dynamic_cast<BE::PhiInst*>(inst))
+        {
+            out.push_back(phi->resReg);
         }
     }
 
-    static void replaceReg(BE::Register& slot, const BE::Register& from, const BE::Register& to)
+    static void replaceReg(BE::Register& r, const BE::Register& from, const BE::Register& to)
     {
-        if (slot == from) slot = to;
+        if (r.isVreg && r.rId == from.rId) r = to;
     }
 
     void InstrAdapter::replaceUse(BE::MInstruction* inst, const BE::Register& from, const BE::Register& to) const
     {
+        if (auto* phi = dynamic_cast<BE::PhiInst*>(inst))
+        {
+            for (auto& [label, op] : phi->incomingVals)
+            {
+                auto* regOp = dynamic_cast<BE::RegOperand*>(op);
+                if (regOp) replaceReg(regOp->reg, from, to);
+            }
+            return;
+        }
+
+        if (auto* mi = dynamic_cast<BE::MoveInst*>(inst))
+        {
+            if (auto* srcReg = dynamic_cast<BE::RegOperand*>(mi->src))
+                replaceReg(srcReg->reg, from, to);
+            return;
+        }
+
         auto* ri = dynamic_cast<Instr*>(inst);
         if (!ri) return;
         replaceReg(ri->rs1, from, to);
@@ -252,6 +156,19 @@ namespace BE::Targeting::RV64
 
     void InstrAdapter::replaceDef(BE::MInstruction* inst, const BE::Register& from, const BE::Register& to) const
     {
+        if (auto* phi = dynamic_cast<BE::PhiInst*>(inst))
+        {
+            replaceReg(phi->resReg, from, to);
+            return;
+        }
+
+        if (auto* mi = dynamic_cast<BE::MoveInst*>(inst))
+        {
+            if (auto* dstReg = dynamic_cast<BE::RegOperand*>(mi->dest))
+                replaceReg(dstReg->reg, from, to);
+            return;
+        }
+
         auto* ri = dynamic_cast<Instr*>(inst);
         if (!ri) return;
         replaceReg(ri->rd, from, to);
@@ -262,7 +179,7 @@ namespace BE::Targeting::RV64
         if (auto* ri = dynamic_cast<Instr*>(inst))
         {
             auto append = [&](const BE::Register& r) {
-                if (!r.isVreg) out.push_back(r);
+                if (!r.isVreg && r.rId != 0) out.push_back(r);
             };
             append(ri->rd);
             append(ri->rs1);
@@ -273,16 +190,18 @@ namespace BE::Targeting::RV64
     void InstrAdapter::insertReloadBefore(
         BE::Block* block, std::deque<BE::MInstruction*>::iterator it, const BE::Register& physReg, int frameIndex) const
     {
-        auto* inst = createIInst(selectLoadOp(physReg.dt), physReg, PR::sp, frameIndex);
+        // Use a negative FrameIndex to mark spill slots and avoid collisions with local alloca ids.
+        int spillIndex = -1 - frameIndex;
+        auto* inst = createIInst(selectLoadOp(physReg.dt), physReg, PR::sp, new BE::FrameIndexOperand(spillIndex));
         block->insts.insert(it, inst);
     }
 
     void InstrAdapter::insertSpillAfter(
         BE::Block* block, std::deque<BE::MInstruction*>::iterator it, const BE::Register& physReg, int frameIndex) const
     {
-        auto next = it;
-        ++next;
-        auto* inst = createSInst(selectStoreOp(physReg.dt), physReg, PR::sp, frameIndex);
-        block->insts.insert(next, inst);
+        // Use a negative FrameIndex to mark spill slots and avoid collisions with local alloca ids.
+        int spillIndex = -1 - frameIndex;
+        auto* inst = createSInst(selectStoreOp(physReg.dt), physReg, PR::sp, new BE::FrameIndexOperand(spillIndex));
+        block->insts.insert(std::next(it), inst);
     }
 }  // namespace BE::Targeting::RV64

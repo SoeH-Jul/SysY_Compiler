@@ -24,9 +24,11 @@ namespace BE::RV64::Passes::Lowering
         const Register intArgRegs[8]   = {PR::a0, PR::a1, PR::a2, PR::a3, PR::a4, PR::a5, PR::a6, PR::a7};
         const Register floatArgRegs[8] = {PR::fa0, PR::fa1, PR::fa2, PR::fa3, PR::fa4, PR::fa5, PR::fa6, PR::fa7};
 
-        size_t intIdx   = 0;
-        size_t floatIdx = 0;
-        int    stackOffset = 0;
+        size_t   intIdx       = 0;
+        size_t   floatIdx     = 0;
+        int      stackOffset  = 0;
+        bool     hasStackArgs = false;
+        Register stackBase    = PR::sp;  // updated to fp when we first spill args to stack
 
         std::vector<MInstruction*> argMoves;
         argMoves.reserve(func->params.size());
@@ -42,7 +44,7 @@ namespace BE::RV64::Passes::Lowering
             else
                 loadOp = Operator::LD;
 
-            argMoves.push_back(createIInst(loadOp, dst, PR::sp, stackOffset));
+            argMoves.push_back(createIInst(loadOp, dst, stackBase, stackOffset));
             stackOffset += 8;
         };
 
@@ -57,7 +59,14 @@ namespace BE::RV64::Passes::Lowering
                     ++floatIdx;
                 }
                 else
+                {
+                    if (!hasStackArgs)
+                    {
+                        hasStackArgs = true;
+                        stackBase    = PR::fp;  // use fp to access caller stack params; fp will be set in prologue
+                    }
                     emitStackLoad(vreg);
+                }
             }
             else
             {
@@ -67,15 +76,20 @@ namespace BE::RV64::Passes::Lowering
                     ++intIdx;
                 }
                 else
+                {
+                    if (!hasStackArgs)
+                    {
+                        hasStackArgs = true;
+                        stackBase    = PR::fp;
+                    }
                     emitStackLoad(vreg);
+                }
             }
         }
 
         if (stackOffset > 0)
         {
-            func->hasStackParam = true;
-            int currentParamArea = func->frameInfo.getParamAreaSize();
-            func->frameInfo.setParamAreaSize(std::max(currentParamArea, stackOffset));
+            func->hasStackParam   = true;
         }
 
         for (auto it = argMoves.rbegin(); it != argMoves.rend(); ++it) entryBlock->insts.push_front(*it);

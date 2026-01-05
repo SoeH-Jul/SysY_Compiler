@@ -6,6 +6,95 @@
 
 namespace ME
 {
+    namespace
+    {
+        static DataType inferRegType(Function* func, size_t reg)
+        {
+            if (!func) return DataType::UNK;
+            for (auto& [bid, blk] : func->blocks)
+            {
+                for (auto* inst : blk->insts)
+                {
+                    if (!inst) continue;
+                    switch (inst->opcode)
+                    {
+                        case Operator::LOAD: {
+                            auto* i = static_cast<LoadInst*>(inst);
+                            if (i->res && i->res->getType() == OperandType::REG && i->res->getRegNum() == reg)
+                                return i->dt;
+                            break;
+                        }
+                        case Operator::ALLOCA: {
+                            auto* i = static_cast<AllocaInst*>(inst);
+                            if (i->res && i->res->getType() == OperandType::REG && i->res->getRegNum() == reg)
+                                return DataType::PTR;
+                            break;
+                        }
+                        case Operator::GETELEMENTPTR: {
+                            auto* i = static_cast<GEPInst*>(inst);
+                            if (i->res && i->res->getType() == OperandType::REG && i->res->getRegNum() == reg)
+                                return DataType::PTR;
+                            break;
+                        }
+                        case Operator::CALL: {
+                            auto* i = static_cast<CallInst*>(inst);
+                            if (i->res && i->res->getType() == OperandType::REG && i->res->getRegNum() == reg)
+                                return i->retType;
+                            break;
+                        }
+                        case Operator::ICMP:
+                        case Operator::FCMP: {
+                            auto* i = static_cast<IcmpInst*>(inst);
+                            if (i->res && i->res->getType() == OperandType::REG && i->res->getRegNum() == reg)
+                                return DataType::I1;
+                            break;
+                        }
+                        case Operator::ZEXT: {
+                            auto* i = static_cast<ZextInst*>(inst);
+                            if (i->dest && i->dest->getType() == OperandType::REG && i->dest->getRegNum() == reg)
+                                return i->to;
+                            break;
+                        }
+                        case Operator::SITOFP: {
+                            auto* i = static_cast<SI2FPInst*>(inst);
+                            if (i->dest && i->dest->getType() == OperandType::REG && i->dest->getRegNum() == reg)
+                                return DataType::F32;
+                            break;
+                        }
+                        case Operator::FPTOSI: {
+                            auto* i = static_cast<FP2SIInst*>(inst);
+                            if (i->dest && i->dest->getType() == OperandType::REG && i->dest->getRegNum() == reg)
+                                return DataType::I32;
+                            break;
+                        }
+                        case Operator::PHI: {
+                            auto* i = static_cast<PhiInst*>(inst);
+                            if (i->res && i->res->getType() == OperandType::REG && i->res->getRegNum() == reg)
+                                return i->dt;
+                            break;
+                        }
+                        case Operator::ADD:
+                        case Operator::SUB:
+                        case Operator::MUL:
+                        case Operator::DIV:
+                        case Operator::MOD:
+                        case Operator::FADD:
+                        case Operator::FSUB:
+                        case Operator::FMUL:
+                        case Operator::FDIV: {
+                            auto* i = static_cast<ArithmeticInst*>(inst);
+                            if (i->res && i->res->getType() == OperandType::REG && i->res->getRegNum() == reg)
+                                return i->dt;
+                            break;
+                        }
+                        default: break;
+                    }
+                }
+            }
+            return DataType::UNK;
+        }
+    }  // namespace
+
     void ASTCodeGen::visit(FE::AST::LeftValExpr& node, Module* m)
     {
         (void)m;
@@ -415,8 +504,10 @@ namespace ME
 
         // 2. 获取左值地址
         // 先访问左值（但不load值，只获取地址）
+        bool oldIsLval = lhs.isLval;
         lhs.isLval = true;
         apply(*this, lhs, m);
+        lhs.isLval = oldIsLval;
         
         Operand* lhsPtr = nullptr;
         if (lval2ptr.find(&lhs) != lval2ptr.end())
@@ -501,6 +592,12 @@ namespace ME
         }
 
         // 4. 类型转换（跳过PTR类型，因为createTypeConvertInst不支持PTR）
+        // 语义上可能是 int，但比较/逻辑表达式在 IR 中产生 i1，需要在赋值到 i32 时显式 zext
+        if (lhsType == DataType::I32 && rhsType == DataType::I32)
+        {
+            DataType produced = inferRegType(curFunc, rhsReg);
+            if (produced == DataType::I1) rhsType = DataType::I1;
+        }
         if (rhsType != lhsType)
         {
             // 如果任一类型是PTR，不能使用createTypeConvertInst

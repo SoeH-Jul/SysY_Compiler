@@ -40,6 +40,50 @@ namespace BE::RV64::Passes::Lowering
     {
         if (!block || block->insts.empty()) return;
 
+        auto moveUsesReg = [](BE::MoveInst* mi, const BE::Register& r) -> bool {
+            if (!mi) return false;
+            if (auto* src = dynamic_cast<BE::RegOperand*>(mi->src))
+                if (src->reg == r) return true;
+            if (auto* dst = dynamic_cast<BE::RegOperand*>(mi->dest))
+                if (dst->reg == r) return true;
+            return false;
+        };
+
+        auto instTouchesReg = [&](BE::MInstruction* inst, const BE::Register& r) -> bool {
+            if (!inst) return false;
+
+            if (auto* mi = dynamic_cast<BE::MoveInst*>(inst)) return moveUsesReg(mi, r);
+
+            if (auto* phi = dynamic_cast<BE::PhiInst*>(inst))
+            {
+                if (phi->resReg == r) return true;
+                for (auto& [_, op] : phi->incomingVals)
+                {
+                    (void)_; // label id
+                    if (auto* rop = dynamic_cast<BE::RegOperand*>(op))
+                        if (rop->reg == r) return true;
+                }
+                return false;
+            }
+
+            if (auto* ri = dynamic_cast<BE::RV64::Instr*>(inst))
+            {
+                if (ri->rd == r || ri->rs1 == r || ri->rs2 == r) return true;
+                return false;
+            }
+
+            // Unknown instruction kind: be conservative.
+            return true;
+        };
+
+        auto regLiveAfter = [&](const BE::Register& r, std::deque<BE::MInstruction*>::iterator start) -> bool {
+            for (auto it2 = start; it2 != block->insts.end(); ++it2)
+            {
+                if (instTouchesReg(*it2, r)) return true;
+            }
+            return false;
+        };
+
         auto it = block->insts.begin();
         while (it != block->insts.end())
         {
@@ -64,6 +108,15 @@ namespace BE::RV64::Passes::Lowering
 
                 if (currentDest->reg == nextSrc->reg)
                 {
+                    // Only safe to merge if the intermediate register is a vreg and is not
+                    // referenced later. Otherwise, we can accidentally delete a needed copy
+                    // (e.g., call return copied into a live variable, then used again).
+                    const BE::Register midReg = currentDest->reg;
+                    if (!midReg.isVreg) break;
+
+                    auto afterNext = std::next(nextIt);
+                    if (regLiveAfter(midReg, afterNext)) break;
+
                     // 合并移动指令：将currentMove的源直接指向nextMove的目标
                     currentMove->dest = nextMove->dest;
                     
@@ -100,13 +153,32 @@ namespace BE::RV64::Passes::Lowering
 
                 if (srcRegOp && dstRegOp)
                 {
-                    // 在RISC-V中，移动指令可以用ADDI指令实现（将源寄存器的值加上0）
-                    auto* realMove = createIInst(BE::RV64::Operator::ADDI, dstRegOp->reg, srcRegOp->reg, 0);
+                    // Check if it's a float move
+                    bool isFloat = (dstRegOp->reg.dt == BE::F32 || dstRegOp->reg.dt == BE::F64);
                     
-                    // 替换伪指令
-                    BE::MInstruction::delInst(*it);
-                    *it = realMove;
-                    ++it;
+                    if (isFloat)
+                    {
+                        auto op = (dstRegOp->reg.dt == BE::F64) ? BE::RV64::Operator::FMV_D : BE::RV64::Operator::FMV_S;
+                        auto* realMove = createR2Inst(op, dstRegOp->reg, srcRegOp->reg);
+                        
+                        BE::MInstruction::delInst(*it);
+                        *it = realMove;
+                        ++it;
+                    }
+                    else
+                    {
+                        // Integer move.
+                        // For i32 values on RV64, we must canonicalize to a sign-extended 64-bit value;
+                        // otherwise upper 32 bits can be garbage (e.g., values coming from calls),
+                        // and signed compares can misbehave.
+                        auto op = (dstRegOp->reg.dt == BE::I32) ? BE::RV64::Operator::ADDIW : BE::RV64::Operator::ADDI;
+                        auto* realMove = createIInst(op, dstRegOp->reg, srcRegOp->reg, 0);
+                        
+                        // 替换伪指令
+                        BE::MInstruction::delInst(*it);
+                        *it = realMove;
+                        ++it;
+                    }
                 }
                 else if (srcImmI32 && dstRegOp)
                 {

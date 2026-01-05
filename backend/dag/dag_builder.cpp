@@ -384,7 +384,10 @@ namespace BE
             // TODO(已实现): 按上述要求构造 base + scaled offset
             SDValue base = getValue(inst.basePtr, dag, BE::PTR);
             SDValue addr = base;
-            int64_t runningStride = elemByteSize(inst.dt);
+
+            int64_t stride = elemByteSize(inst.dt);
+            for (int dim : inst.dims)
+                if (dim > 0) stride *= dim;
 
             for (size_t i = 0; i < inst.idxs.size(); ++i)
             {
@@ -402,12 +405,12 @@ namespace BE
                     idxVal = getValue(idxOp, dag, BE::I64);
                 }
 
-                SDValue strideVal = dag.getConstantI64(runningStride, BE::I64);
+                SDValue strideVal = dag.getConstantI64(stride, BE::I64);
                 SDValue offset    = dag.getNode(static_cast<unsigned>(ISD::MUL), {BE::I64}, {idxVal, strideVal});
                 addr              = dag.getNode(static_cast<unsigned>(ISD::ADD), {BE::PTR}, {addr, offset});
 
                 if (i < inst.dims.size() && inst.dims[i] > 0)
-                    runningStride *= inst.dims[i];
+                    stride /= inst.dims[i];
             }
 
             setDef(inst.res, addr, dag);

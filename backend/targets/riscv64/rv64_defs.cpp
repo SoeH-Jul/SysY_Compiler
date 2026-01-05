@@ -117,6 +117,18 @@ namespace BE::RV64
         return inst;
     }
 
+    Instr* createSInst_impl(Operator op, Register val, Register ptr, Operand* op3, const std::string& comment)
+    {
+        Instr* inst   = new Instr();
+        inst->op      = op;
+        inst->rs1     = val;
+        inst->rs2     = ptr;
+        inst->fiop    = op3;
+        inst->use_ops = true;
+        inst->comment = comment;
+        return inst;
+    }
+
     Instr* createBInst_impl(Operator op, Register rs1, Register rs2, Label label, const std::string& comment)
     {
         Instr* inst     = new Instr();
